@@ -6,7 +6,7 @@ const ffmpeg = new FFmpeg();
 
 import { presets, quickGlobal, quickInput, quickOutput } from './presets.js';
 import { describeError, generateThumbnails, getMimeType, getFileExt } from './media.js';
-import { InputPanel, ProcessPanel, OutputPanel, ParameterDialog, steps } from './panels.js';
+import { InputPanel, ProcessPanel, OutputPanel, ParameterDialog } from './panels.js?v=stack';
 import { parseArgs, toggleOpt, outputName } from './command.js';
 
 const App = () => {
@@ -25,10 +25,8 @@ const App = () => {
   const loadRef = useRef(null);
   const runningRef = useRef(false);
   const running = Boolean(stage);
-  const [active, setActive] = useState('input');
   const [installEvent, setInstallEvent] = useState(null);
   const dialog = useRef(null);
-  const tabs = useRef(null);
   useEffect(() => {
     const onPrompt = (event) => { event.preventDefault(); setInstallEvent(event); };
     const onInstall = () => setInstallEvent(null);
@@ -133,18 +131,15 @@ const App = () => {
 
     const ext = outputExt.trim().toLowerCase();
     if (!/^[a-z0-9]+$/.test(ext)) {
-      setActive('output');
       setError('请输入有效的输出格式，例如 mp3 或 mp4。');
       return;
     }
     if (!inputFile.size) {
-      setActive('output');
       setError('所选文件为空，请选择其他文件。');
       return;
     }
 
     runningRef.current = true;
-    setActive('output');
     setStage('正在读取文件…');
     setProgress(null);
     setOutputInfo(null);
@@ -169,7 +164,7 @@ const App = () => {
       await ffmpeg.writeFile(inName, new Uint8Array(await inputFile.arrayBuffer()));
       inputWritten = true;
       setStage('正在转换…');
-      failureMessage = '转换失败，请检查文件是否包含所需的音频或视频轨道，或查看下方日志';
+      failureMessage = '转换失败，请检查文件是否包含所需的音频或视频轨道，或查看输出区的日志';
       conversionStarted = true;
       const exitCode = await ffmpeg.exec(cmd);
       if (exitCode !== 0) throw new Error(`FFmpeg 退出码 ${exitCode}`);
@@ -206,18 +201,16 @@ const App = () => {
     'output.' + (outputExt.trim().toLowerCase() || '…'),
   ].filter(Boolean).join(' ');
 
+  const updateOption = (write) => (value) => {
+    write(value);
+    setOutputInfo(null);
+    setError(null);
+    setLogs([]);
+  };
+
   const openDialog = (view) => dialog.current.open(view);
   const runningLabel = progress === null ? stage : `${stage} ${progress}%`;
-  const changeTab = (event, i) => {
-    const delta = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2
-      : delta ? (i + delta + 3) % 3 : null;
-    if (next === null) return;
-    event.preventDefault();
-    tabs.current.children[next].focus();
-    setActive(steps[next].id);
-  };
-  return h('div', { className: 'workspace', 'data-active': active },
+  return h('div', { className: 'workspace' },
     h('header', { className: 'app-header' },
       h('div', { className: 'brand' },
         h('img', { src: './icon.svg', width: 40, height: 40, alt: '' }),
@@ -227,15 +220,10 @@ const App = () => {
           try { await installEvent.prompt(); } finally { setInstallEvent(null); }
         } }, '安装应用'),
         h('button', { type: 'button', className: 'icon-button', title: '关于与安装', 'aria-label': '关于与安装', onClick: () => openDialog('about') }, '?'))),
-    h('nav', { ref: tabs, className: 'steps', role: 'tablist', 'aria-label': '转换步骤' },
-      ...steps.map(({ id, label }, i) => h('button', { key: id, type: 'button', role: 'tab', id: 'tab-' + id,
-        'aria-selected': active === id, 'aria-controls': 'panel-' + id, tabIndex: active === id ? 0 : -1,
-        onClick: () => setActive(id), onKeyDown: (event) => changeTab(event, i) },
-        h('span', { 'aria-hidden': 'true' }, '0' + (i + 1)), label))),
     h('main', { className: 'panels' },
-      h(InputPanel, { file: inputFile, selectFile, screenshots, loadingThumbs, thumbError, running, next: () => setActive('process') }),
-      h(ProcessPanel, { preset, applyPreset, presets, running, openDialog, commandPreview, hasFile: Boolean(inputFile), chooseFile: () => setActive('input') }),
-      h(OutputPanel, { outputExt, setOutputExt, outputInfo, running, runningLabel, error, logs, openDialog })),
+      h(InputPanel, { file: inputFile, selectFile, screenshots, loadingThumbs, thumbError, running, openDialog }),
+      h(ProcessPanel, { preset, applyPreset, presets, running, openDialog, commandPreview }),
+      h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo, running, error, logs, openDialog, preset })),
     h('footer', { className: 'actionbar' },
       h('div', { className: 'engine', 'data-phase': engine.phase },
         h('div', { role: 'status', className: 'status-line' }, h('span', { className: 'status-dot' }),
@@ -252,12 +240,14 @@ const App = () => {
       h('span', { className: 'privacy' }, '文件只在本机处理'),
       engine.phase === 'failed'
         ? h('button', { className: 'primary', type: 'button', onClick: initialize }, '重新加载')
-        : h('button', { className: 'primary', type: 'button', onClick: run,
-          disabled: !inputFile || engine.phase !== 'ready' || running }, running ? '转换中…' : '开始转换')),
-    h(ParameterDialog, { api: dialog, running, commandPreview, logs, groups: [
-      { id: 'global', label: '全局参数', value: globalOpts, change: setGlobalOpts, quick: quickGlobal },
-      { id: 'input', label: '输入参数', value: inputOpts, change: setInputOpts, quick: quickInput },
-      { id: 'output', label: '输出参数', value: outputOpts, change: setOutputOpts, quick: quickOutput },
+        : outputInfo && !running
+          ? h('a', { className: 'primary', href: outputInfo.url, download: outputInfo.name }, '保存文件')
+          : h('button', { className: 'primary', type: 'button', onClick: run,
+            disabled: !inputFile || engine.phase !== 'ready' || running }, running ? '导出中…' : '导出文件')),
+    h(ParameterDialog, { api: dialog, running, commandPreview, logs, outputInfo, screenshots, groups: [
+      { id: 'global', label: '全局参数', value: globalOpts, change: updateOption(setGlobalOpts), quick: quickGlobal },
+      { id: 'input', label: '输入参数', value: inputOpts, change: updateOption(setInputOpts), quick: quickInput },
+      { id: 'output', label: '输出参数', value: outputOpts, change: updateOption(setOutputOpts), quick: quickOutput },
     ], toggleOpt }));
 };
 

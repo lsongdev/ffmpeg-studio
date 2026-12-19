@@ -9,9 +9,9 @@ module in [lsongdev/scripts](https://github.com/lsongdev/scripts/tree/master/ffm
   arguments and command preview.
 - **输出** — choose a format, then preview or download the result.
 
-The three panels sit side by side on desktop and become tabs on narrower
-screens. The convert button stays visible; only a panel with extra detail
-needs to scroll. Install from the browser menu, or Safari's Share → Add
+The three panels sit side by side on desktop and stack on narrower screens.
+Export and saving share one bottom action; previews and advanced parameters
+open in dialogs. Install from the browser menu, or Safari's Share → Add
 to Home Screen. The first run needs a network connection for the
 conversion engine. Large files are limited by browser memory.
 
