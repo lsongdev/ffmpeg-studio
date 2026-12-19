@@ -8,11 +8,11 @@ module in [lsongdev/scripts](https://github.com/lsongdev/scripts/tree/master/ffm
 - **处理** — switch between precise trimming, aspect-preserving resize, audio extraction and advanced presets.
 - **输出** — choose a filename and format, then preview or download the result.
 
-The Image Lab–inspired workspace puts the editing controls, a wide live preview, and export side by side on desktop. Phones show the preview first, then tools and export.
-The preview can switch between the original and the exported file. Recording, frame thumbnails, and advanced parameters open in dialogs. Install from the browser menu, or Safari's Share → Add
+Editing is the main workspace. Desktop keeps source on the left and export on the right; mobile uses a small top source strip and export below the editor. The trim timeline supports frame thumbnails, scrubbing, draggable in/out points and previewing the selected range.
+The preview can switch between the original and the exported file. Recording opens in a dialog. Each editing tool has its own controls; no FFmpeg arguments are needed. Install from the browser menu, or Safari's Share → Add
 to Home Screen. The first run needs a network connection for the
 conversion engine. Large files are limited by browser memory.
 
 For local development, serve this directory over HTTP (for example
-`python3 -m http.server 8000`). Run the argument tests with
-`node --test command.test.mjs`.
+`python3 -m http.server 8000`). Run the operation tests with
+`node --test operations.test.mjs`.

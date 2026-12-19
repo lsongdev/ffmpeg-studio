@@ -4,25 +4,21 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 
 const ffmpeg = new FFmpeg();
 
-import { presets, quickGlobal, quickInput, quickOutput } from './presets.js';
+import { presets, presetDefaults } from './presets.js?v=tools';
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { PreviewPanel, ProcessPanel, OutputPanel, ParameterDialog } from './panels.js?v=lab';
-import { parseArgs, toggleOpt } from './command.js';
-import { toolArgs, inputStem, namedOutput, isAudio, audioFormats, videoFormats } from './operations.js';
+import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=timeline-tools';
+import { toolArgs, presetArgs, presetFormats, inputStem, namedOutput, isAudio, audioFormats, videoFormats } from './operations.js?v=tools';
 
 const App = () => {
   const [engine, setEngine] = useState({ phase: 'downloading', received: 0, total: 0 });
   const [logs, setLogs] = useState([]);
   const [inputFile, setInputFile] = useState(null);
   const [outputInfo, setOutputInfo] = useState(null);
-  const [preset, setPreset] = useState(presets[presets.length - 1]);
-  const [globalOpts, setGlobalOpts] = useState('-loglevel info');
-  const [inputOpts, setInputOpts] = useState('');
-  const [outputOpts, setOutputOpts] = useState('');
+  const [preset, setPreset] = useState(presets[0]);
   const [outputExt, setOutputExt] = useState('mp4');
   const [filename, setFilename] = useState('');
   const [operation, setOperation] = useState('trim');
-  const [settings, setSettings] = useState({ start: '0', end: '', height: '720', bitrate: '192' });
+  const [settings, setSettings] = useState({ start: '0', end: '', height: '720', bitrate: '192', ...presetDefaults });
   const [metadata, setMetadata] = useState(null);
   const [progress, setProgress] = useState(null);
   const [stage, setStage] = useState('');
@@ -52,18 +48,18 @@ const App = () => {
     setSettings((previous) => ({ ...previous, start: '0', end: '' }));
     setFilename('');
     if (operation === 'trim') setOutputExt(isAudio(file) ? 'm4a' : 'mp4');
+    if (operation === 'more' && !presetFormats(preset.id,file).includes(outputExt))
+      setOutputExt(presetFormats(preset.id,file)[0]);
     setOutputInfo(null);
     setProgress(null);
     setError(null);
     setLogs([]);
     setScreenshots([]);
     setLoadingThumbs(false);
-    setThumbError(null);
   };
 
   const [screenshots, setScreenshots] = useState([]);
   const [loadingThumbs, setLoadingThumbs] = useState(false);
-  const [thumbError, setThumbError] = useState(null);
 
   const initialize = async () => {
     if (loadRef.current) return;
@@ -117,9 +113,7 @@ const App = () => {
       .then((thumbs) => {
         if (!controller.signal.aborted) setScreenshots(thumbs);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setThumbError('无法生成视频缩略图，仍可尝试转换。');
-      })
+      .catch(() => {})
       .finally(() => {
         if (!controller.signal.aborted) setLoadingThumbs(false);
       });
@@ -132,10 +126,7 @@ const App = () => {
 
   const applyPreset = (p) => {
     setPreset(p);
-    setGlobalOpts(p.global);
-    setInputOpts(p.input);
-    setOutputOpts(p.output);
-    setOutputExt(p.ext);
+    setOutputExt(presetFormats(p.id,inputFile).includes(p.ext) ? p.ext : presetFormats(p.id,inputFile)[0]);
     setOutputInfo(null);
     setProgress(null);
     setError(null);
@@ -173,9 +164,9 @@ const App = () => {
     let conversionStarted = false;
     try {
       const args = operation === 'more'
-        ? { input: parseArgs(inputOpts), output: parseArgs(outputOpts) }
+        ? presetArgs(preset.id,settings,ext,metadata?.duration)
         : toolArgs(operation, settings, ext, metadata?.duration);
-      const cmd = ['-loglevel', 'warning', ...(operation === 'more' ? parseArgs(globalOpts) : []),
+      const cmd = ['-loglevel', 'warning',
         ...args.input, '-i', inName, ...args.output, outName];
 
       failureMessage = '读取输入文件失败';
@@ -210,15 +201,6 @@ const App = () => {
     }
   };
 
-  const commandPreview = [
-    'ffmpeg',
-    globalOpts,
-    inputOpts,
-    '-i', inputFile ? 'input' + getFileExt(inputFile.name) : '<file>',
-    outputOpts,
-    'output.' + (outputExt.trim().toLowerCase() || '…'),
-  ].filter(Boolean).join(' ');
-
   const updateOption = (write) => (value) => {
     write(value);
     setOutputInfo(null);
@@ -252,19 +234,18 @@ const App = () => {
         installEvent && h('button', { className: 'quiet install-button', type: 'button', onClick: async () => {
           try { await installEvent.prompt(); } finally { setInstallEvent(null); }
         } }, '安装应用'),
-        h('button', { className: 'icon-button', type: 'button', 'aria-label': '关于与安装', title: '关于与安装', onClick: () => openDialog('about') }, '?'),
-        h('button', { className: 'quiet', type: 'button', disabled: running, onClick: () => openDialog('record') }, '录音'),
-        h('button', { className: 'primary', type: 'button', disabled: running, onClick: chooseFile }, inputFile ? '更换文件' : '选择文件'))),
+        h('button', { className: 'icon-button', type: 'button', 'aria-label': '关于与安装', title: '关于与安装', onClick: () => openDialog('about') }, '?'))),
     h('input', { ref: picker, type: 'file', hidden: true, disabled: running, onChange: (event) => {
       selectFile(event.currentTarget.files[0]); event.currentTarget.value = '';
     } }),
     h('main', { className: 'panels' },
-      h(PreviewPanel, { file: inputFile, selectFile, chooseFile, result, screenshots, loadingThumbs, thumbError, running, openDialog, metadata }),
-      h(ProcessPanel, { operation, changeOperation, settings, changeSetting, metadata, outputExt, preset, applyPreset, presets, running, openDialog, commandPreview }),
+      h(SourcePanel, { file: inputFile, selectFile, chooseFile, running, openDialog, metadata }),
+      h(EditorPanel, { file: inputFile, result, screenshots, loadingThumbs, operation, changeOperation, settings, changeSetting,
+        metadata, outputExt, preset, applyPreset, presets, running }),
       h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running, error, logs, openDialog, filename,
         setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
         formats: operation === 'audio' || (operation === 'trim' && isAudio(inputFile)) ? audioFormats
-          : operation === 'trim' || operation === 'resize' ? videoFormats : undefined, preset, operation, exportAction } )),
+          : operation === 'trim' || operation === 'resize' ? videoFormats : presetFormats(preset.id,inputFile), exportAction } )),
     h('footer', { className: 'actionbar' },
       h('div', { className: 'engine', 'data-phase': engine.phase },
         h('div', { role: 'status', className: 'status-line' }, h('span', { className: 'status-dot' }),
@@ -279,11 +260,7 @@ const App = () => {
         }),
         engine.phase === 'failed' && h('span', { className: 'engine-error', role: 'alert' }, engine.message)),
       h('span', { className: 'privacy' }, '文件只在本机处理')),
-    h(ParameterDialog, { api: dialog, running, commandPreview, logs, screenshots, selectFile, groups: [
-      { id: 'global', label: '全局参数', value: globalOpts, change: updateOption(setGlobalOpts), quick: quickGlobal },
-      { id: 'input', label: '输入参数', value: inputOpts, change: updateOption(setInputOpts), quick: quickInput },
-      { id: 'output', label: '输出参数', value: outputOpts, change: updateOption(setOutputOpts), quick: quickOutput },
-    ], toggleOpt }));
+    h(ParameterDialog, { api: dialog, logs, selectFile }));
 };
 
 ready(() => {

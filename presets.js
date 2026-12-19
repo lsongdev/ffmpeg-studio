@@ -1,176 +1,36 @@
 export const presets = [
-  {
-    id: 'extract-audio',
-    label: '提取音频',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vn -acodec libmp3lame -q:a 2',
-    ext: 'mp3',
-  },
-  {
-    id: 'transcode-video',
-    label: '视频转码',
-    global: '-loglevel warning',
-    input: '',
-    output: '-c:v libx264 -preset medium -crf 23 -c:a aac -b:a 128k',
-    ext: 'mp4',
-  },
-  {
-    id: 'trim-video',
-    label: '视频截取',
-    global: '-loglevel warning',
-    input: '-ss 00:00:00',
-    output: '-t 00:00:10 -c copy',
-    ext: 'mp4',
-  },
-  {
-    id: 'compress-audio',
-    label: '音频压缩',
-    global: '-loglevel warning',
-    input: '',
-    output: '-acodec libmp3lame -ab 128k',
-    ext: 'mp3',
-  },
-  {
-    id: 'audio-convert',
-    label: '音频转换',
-    global: '-loglevel warning',
-    input: '',
-    output: '-q:a 2',
-    ext: 'mp3',
-  },
-  {
-    id: 'mute-video',
-    label: '视频静音',
-    global: '-loglevel warning',
-    input: '',
-    output: '-an -c:v copy',
-    ext: 'mp4',
-  },
-  {
-    id: 'volume-adjust',
-    label: '音量调节',
-    global: '-loglevel warning',
-    input: '',
-    output: '-af "volume=1.5"',
-    ext: 'mp4',
-  },
-  {
-    id: 'rotate-90',
-    label: '旋转90度',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "transpose=1"',
-    ext: 'mp4',
-  },
-  {
-    id: 'flip-h',
-    label: '水平翻转',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "hflip"',
-    ext: 'mp4',
-  },
-  {
-    id: 'flip-v',
-    label: '垂直翻转',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "vflip"',
-    ext: 'mp4',
-  },
-  {
-    id: 'speed-2x',
-    label: '倍速2x',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "setpts=0.5*PTS" -af "atempo=2.0"',
-    ext: 'mp4',
-  },
-  {
-    id: 'speed-0.5x',
-    label: '慢放0.5x',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "setpts=2.0*PTS" -af "atempo=0.5"',
-    ext: 'mp4',
-  },
-  {
-    id: 'thumbnail',
-    label: '提取封面',
-    global: '-loglevel warning',
-    input: '-ss 00:00:05',
-    output: '-frames:v 1 -q:v 2',
-    ext: 'jpg',
-  },
-  {
-    id: 'gif-optimize',
-    label: 'GIF 优化',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"',
-    ext: 'gif',
-  },
-  {
-    id: 'custom',
-    label: '自定义',
-    global: '-loglevel info',
-    input: '',
-    output: '',
-    ext: 'mp4',
-  },
+  { id: 'transcode-video', label: '视频转码', ext: 'mp4' },
+  { id: 'compress-audio', label: '音频压缩', ext: 'mp3' },
+  { id: 'audio-convert', label: '音频转换', ext: 'mp3' },
+  { id: 'mute-video', label: '静音', ext: 'mp4', hint: '移除视频中的音轨。' },
+  { id: 'volume-adjust', label: '音量', ext: 'mp4' },
+  { id: 'rotate-90', label: '旋转', ext: 'mp4' },
+  { id: 'flip-h', label: '水平翻转', ext: 'mp4', hint: '左右镜像画面。' },
+  { id: 'flip-v', label: '垂直翻转', ext: 'mp4', hint: '上下镜像画面。' },
+  { id: 'speed-2x', label: '变速', ext: 'mp4' },
+  { id: 'thumbnail', label: '提取封面', ext: 'jpg' },
+  { id: 'gif-optimize', label: 'GIF 优化', ext: 'gif' },
 ];
 
-export const quickGlobal = [
-  { label: 'quiet', value: '-loglevel quiet' },
-  { label: 'warning', value: '-loglevel warning' },
-  { label: 'info', value: '-loglevel info' },
-  { label: 'verbose', value: '-loglevel verbose' },
-  { label: '-y', value: '-y' },
-  { label: '-n', value: '-n' },
-];
+const choices = (key, label, values, format = String) => ({key,label,values:values.map((value) => [String(value),format(value)])});
+const bitrate = choices('bitrate','音频码率',[96,128,192,256,320],(n) => n + ' kbps');
+export function fieldsFor(id, format) {
+  switch (id) {
+    case 'transcode-video': return [
+      choices('crf','画质',[18,23,28],(n) => ({18:'高',23:'均衡',28:'较小'})[n]),
+      choices('encoderSpeed','编码速度',['ultrafast','medium','slow'],(n) => ({ultrafast:'快',medium:'标准',slow:'慢'})[n]),
+    ];
+    case 'compress-audio':
+    case 'audio-convert': return ['wav','flac'].includes(format) ? [] : [bitrate];
+    case 'volume-adjust': return [{key:'gain',label:'音量（%）',min:0,max:400,step:1}];
+    case 'rotate-90': return [choices('rotation','顺时针旋转',[90,180,270],(n) => n + '°')];
+    case 'speed-2x': return [choices('speed','播放倍速',[.5,.75,1,1.25,1.5,2],(n) => n + '×')];
+    case 'thumbnail': return [{key:'capture',label:'取帧时间（秒）',min:0,step:.01}];
+    case 'gif-optimize': return [choices('gifWidth','最大宽度',[240,360,480,720],(n) => n + ' px'),
+      choices('gifFps','帧率',[8,10,15,20],(n) => n + ' fps')];
+    default: return [];
+  }
+}
 
-export const quickInput = [
-  { label: 'seek', value: '-ss 00:00:00' },
-  { label: 'duration', value: '-t 00:00:10' },
-  { label: 'stop', value: '-to 00:00:10' },
-  { label: 'no-video', value: '-vn' },
-  { label: 'no-audio', value: '-an' },
-  { label: 'fps 30', value: '-r 30' },
-  { label: '1080p', value: '-s 1920x1080' },
-  { label: '720p', value: '-s 1280x720' },
-];
-
-export const quickOutput = [
-  { label: 'h264', value: '-c:v libx264' },
-  { label: 'h265', value: '-c:v libx265' },
-  { label: 'vp9', value: '-c:v vp9' },
-  { label: 'copy', value: '-c copy' },
-  { label: 'aac', value: '-c:a aac' },
-  { label: 'mp3', value: '-acodec libmp3lame' },
-  { label: 'opus', value: '-c:a libopus' },
-  { label: 'crf 18', value: '-crf 18' },
-  { label: 'crf 23', value: '-crf 23' },
-  { label: 'fast', value: '-preset ultrafast' },
-  { label: 'medium', value: '-preset medium' },
-  { label: 'slow', value: '-preset slow' },
-  { label: '128k', value: '-b:a 128k' },
-  { label: '192k', value: '-b:a 192k' },
-  { label: '320k', value: '-b:a 320k' },
-  { label: 'no-video', value: '-vn' },
-  { label: 'no-audio', value: '-an' },
-  { label: 'scale 1080p', value: '-vf scale=1920:1080' },
-  { label: 'scale 720p', value: '-vf scale=1280:720' },
-  { label: 'fps 30', value: '-r 30' },
-  { label: 'fps 60', value: '-r 60' },
-  { label: '静音', value: '-an' },
-  { label: '音量2x', value: '-af "volume=2.0"' },
-  { label: '音量减半', value: '-af "volume=0.5"' },
-  { label: '顺时针90', value: '-vf "transpose=1"' },
-  { label: '逆时针90', value: '-vf "transpose=2"' },
-  { label: '水平翻转', value: '-vf "hflip"' },
-  { label: '垂直翻转', value: '-vf "vflip"' },
-  { label: '倍速2x', value: '-vf "setpts=0.5*PTS" -af "atempo=2.0"' },
-  { label: '慢放0.5x', value: '-vf "setpts=2.0*PTS" -af "atempo=0.5"' },
-  { label: 'GIF优化', value: '-vf "fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"' },
-];
+export const presetDefaults = { crf:'23', encoderSpeed:'medium', gain:'150', rotation:'90',
+  speed:'2', capture:'0', gifWidth:'480', gifFps:'10' };
