@@ -8,9 +8,8 @@ module in [lsongdev/scripts](https://github.com/lsongdev/scripts/tree/master/ffm
 - **处理** — switch between precise trimming, aspect-preserving resize, audio extraction and advanced presets.
 - **输出** — choose a filename and format, then preview or download the result.
 
-The three panels split the workspace evenly: columns on desktop and rows on phones.
-Export and saving share one bottom action; previews and advanced parameters
-open in dialogs. Install from the browser menu, or Safari's Share → Add
+The Image Lab–inspired workspace puts the editing controls, a wide live preview, and export side by side on desktop. Phones show the preview first, then tools and export.
+The preview can switch between the original and the exported file. Recording, frame thumbnails, and advanced parameters open in dialogs. Install from the browser menu, or Safari's Share → Add
 to Home Screen. The first run needs a network connection for the
 conversion engine. Large files are limited by browser memory.
 

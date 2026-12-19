@@ -1,52 +1,68 @@
-import { h, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
+import { h, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
 import { formatFileSize } from './media.js?v=workbench';
 import { tools } from './operations.js';
 import { Recorder } from './recorder.js';
 
-const labels = { input: '输入', process: '处理', output: '输出' };
+const labels = { input: '02 · 媒体预览', process: '01 · 编辑控制台', output: '03 · 输出' };
 
-const paths = {
-  mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zm-3 6a6 6 0 0 0 12 0m-6 6v4m-3 0h6',
-  input: 'M12 16V4m-4 4 4-4 4 4M5 15v5h14v-5',
-  process: 'M4 7h16M4 17h16M9 4v6m6 4v6',
-  output: 'M12 4v12m-4-4 4 4 4-4M5 17v3h14v-3',
-};
-const icon = (name, size = 20) => h('svg', { width: size, height: size, viewBox: '0 0 24 24',
-  fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round',
-  'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d: paths[name] }));
-
-function Panel({ id, children }) {
+function Panel({ id, actions, children }) {
   return h('section', { className: 'panel', id: 'panel-' + id, 'aria-labelledby': id + '-title' },
-    h('div', { className: 'panel-head' }, h('span', { className: 'panel-icon' }, icon(id)),
-      h('h2', { id: id + '-title' }, labels[id])),
+    h('div', { className: 'panel-head' }, h('h2', { id: id + '-title' }, labels[id]), actions),
     h('div', { className: 'panel-body' }, children));
 }
 
-export function InputPanel({ file, selectFile, screenshots, loadingThumbs, thumbError, running, openDialog, metadata }) {
-  const picker = useRef(null);
+function fileKind(file) {
+  for (const kind of ['video','audio','image'])
+    if (file.type.startsWith(kind + '/')) return kind === 'image' ? 'img' : kind;
+  return previewKind(file.name.split('.').pop()?.toLowerCase());
+}
+
+export function PreviewPanel({ file, selectFile, chooseFile, result, screenshots, loadingThumbs, thumbError, running, openDialog, metadata }) {
+  const [input, setInput] = useState(null);
+  const [view, setView] = useState('input');
   const [drag, setDrag] = useState(false);
-  return h(Panel, { id: 'input' },
-    h('input', { ref: picker, type: 'file',
-      hidden: true, disabled: running, onChange: (e) => {
-        selectFile(e.currentTarget.files[0]); e.currentTarget.value = '';
-      } }),
-    h('div', { className: 'input-sources',
-      onDragOver: (event) => { event.preventDefault(); if (!running) setDrag(true); },
-      onDragLeave: () => setDrag(false),
+  const preview = view === 'result' && result ? { ...result, kind: previewKind(result.ext) } : input?.file === file ? input : null;
+  useEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setInput({ file, url, kind: fileKind(file), name: file.name });
+    setView('input');
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  useEffect(() => { setView(result ? 'result' : 'input'); }, [result?.url]);
+  return h(Panel, { id: 'input', actions: file && h('div', { className: 'stage-actions', role: 'group', 'aria-label': '预览来源' },
+    h('button', { className: 'quiet', type: 'button', 'aria-pressed': view !== 'result' || !result, onClick: () => setView('input') }, '原文件'),
+    h('button', { className: 'quiet', type: 'button', 'aria-pressed': view === 'result' && !!result, disabled: !result, onClick: () => setView('result') }, '导出结果')) },
+    h('div', { className: 'preview-stage' + (file ? ' loaded' : '') + (drag ? ' dragging' : ''),
+      onDragOver: (event) => { event.preventDefault(); if (!running && event.dataTransfer.types.includes('Files')) setDrag(true); },
+      onDragLeave: (event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDrag(false); },
       onDrop: (event) => { event.preventDefault(); setDrag(false); if (!running) selectFile(event.dataTransfer.files[0]); } },
-      h('button', { type: 'button', className: 'source-button' + (drag ? ' dragging' : ''),
-        disabled: running, onClick: () => picker.current.click() },
-        icon('input', 18), file ? '更换文件' : '选择文件'),
-      h('button', { className: 'source-button', type: 'button', disabled: running, onClick: () => openDialog('record') },
-        icon('mic', 18), '录音')),
-    !file && h('p', { className: 'input-hint muted' }, '导入视频、音频或图片，也可以拖入文件。'),
-    file && h('div', { className: 'detail-row' },
-      h('div', { className: 'file-name' },
-        h('strong', { title: file.name }, file.name),
-        h('small', { className: 'muted' }, [formatFileSize(file.size), metadata?.width ? `${metadata.width} × ${metadata.height}` : '', metadata?.duration ? `${metadata.duration.toFixed(1)} 秒` : ''].filter(Boolean).join(' · '))),
-      screenshots.length > 0 && h('button', { type: 'button', className: 'text-button', onClick: () => openDialog('input-preview') }, '预览'),
-      loadingThumbs && h('small', { className: 'muted', role: 'status' }, '读取预览…')),
-    thumbError && h('small', { className: 'muted', role: 'status' }, thumbError));
+      !file ? h('div', { className: 'empty-state' },
+        h('div', { className: 'empty-mark', 'aria-hidden': 'true' }, '+'),
+        h('h3', null, '选择文件，或从录音开始'),
+        h('p', null, '音视频只在本机处理，不会上传'),
+        h('div', { className: 'header-actions' },
+          h('button', { className: 'primary', type: 'button', onClick: chooseFile }, '选择文件'),
+          h('button', { className: 'quiet', type: 'button', onClick: () => openDialog('record') }, '录音')))
+        : preview && h(StageMedia, { key: preview.url, preview }),
+      drag && h('div', { className: 'drop-overlay', 'aria-hidden': 'true' }, '松开以导入文件')),
+    file && h('div', { className: 'stage-meta' },
+      h('span', { title: preview?.name || file.name }, preview?.name || file.name),
+      h('small', null, view === 'result' && result ? formatFileSize(result.size) :
+        [formatFileSize(file.size), metadata?.width ? `${metadata.width} × ${metadata.height}` : '',
+          metadata?.duration ? `${metadata.duration.toFixed(1)} 秒` : ''].filter(Boolean).join(' · ')),
+      view === 'input' && screenshots.length > 0 && h('button', { type: 'button', className: 'text-button', onClick: () => openDialog('input-preview') }, '帧预览'),
+      view === 'input' && loadingThumbs && h('span', { className: 'sr-only', role: 'status' }, '读取缩略图…'),
+      view === 'input' && thumbError && h('span', { className: 'sr-only', role: 'status' }, thumbError)));
+}
+
+function StageMedia({ preview }) {
+  const [failed, setFailed] = useState(false);
+  const { kind, url } = preview;
+  if (!kind || failed) return h('p', { className: 'unavailable-preview' }, '浏览器无法预览此格式，仍可处理或保存。');
+  return h(kind, { className: 'stage-media', src: url, controls: kind !== 'img', playsInline: kind === 'video',
+    preload: kind === 'video' ? 'auto' : kind === 'audio' ? 'metadata' : undefined, alt: kind === 'img' ? preview.name : undefined,
+    onError: () => setFailed(true) });
 }
 
 const select = (label, value, options, onChange, disabled) =>
@@ -106,8 +122,8 @@ const previewKind = (ext) =>
     : /^(mp3|m4a|wav|ogg|aac|flac)$/.test(ext) ? 'audio'
     : /^(jpg|jpeg|png|gif)$/.test(ext) ? 'img' : null;
 
-export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, logs, openDialog, filename, setFilename, suggestedName, formats: choices, preset, operation }) {
-  return h(Panel, { id: 'output' },
+export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, logs, openDialog, filename, setFilename, suggestedName, formats: choices, preset, operation, exportAction }) {
+  return h(Panel, { id: 'output', actions: h('span', { className: 'local-pill' }, 'LOCAL') },
     h('div', { className: 'destination' },
       h('label', { className: 'field' }, h('span', null, '文件名'),
         h('input', { 'aria-label': '文件名', type: 'text', value: filename, placeholder: suggestedName, disabled: running,
@@ -118,8 +134,8 @@ export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, erro
       outputInfo && h('div', { className: 'file-name' },
         h('strong', { title: outputInfo.name }, outputInfo.name),
         h('small', { className: 'muted' }, formatFileSize(outputInfo.size))),
-      outputInfo && previewKind(outputInfo.ext) && h('button', { type: 'button', className: 'text-button', onClick: () => openDialog('output-preview') }, '预览'),
-      logs.length > 0 && h('button', { type: 'button', className: 'text-button', onClick: () => openDialog('logs') }, '日志')));
+      logs.length > 0 && h('button', { type: 'button', className: 'text-button', onClick: () => openDialog('logs') }, '日志')),
+    h('div', { className: 'export-action' }, exportAction));
 }
 
 function FormatPicker({ outputExt, setOutputExt, running, choices }) {
@@ -137,21 +153,12 @@ function FormatPicker({ outputExt, setOutputExt, running, choices }) {
         placeholder: '扩展名', onInput: (event) => setOutputExt(event.currentTarget.value) })));
 }
 
-function OutputPreview({ output }) {
-  const [failed, setFailed] = useState(false);
-  const kind = previewKind(output.ext);
-  if (failed || !kind) return h('p', null, '浏览器无法预览此文件，仍可保存。');
-  return h(kind, { className: 'media-preview', src: output.url,
-    controls: kind !== 'img', playsInline: kind === 'video', alt: kind === 'img' ? '转换结果' : undefined,
-    onError: () => setFailed(true) });
-}
-
-export function ParameterDialog({ api, running, groups, commandPreview, logs, outputInfo, screenshots, selectFile, toggleOpt }) {
+export function ParameterDialog({ api, running, groups, commandPreview, logs, screenshots, selectFile, toggleOpt }) {
   const modal = useRef(null);
   const [view, setView] = useState('about');
   api.current = { open: (next) => { setView(next); modal.current.showModal(); } };
   const titles = { params: '高级参数', logs: '转换日志', about: '关于 FFmpeg Studio',
-    'input-preview': '输入视频预览', 'output-preview': '输出文件预览', record: '录音' };
+    'input-preview': '输入视频预览', record: '录音' };
   return h('dialog', { ref: modal, 'aria-labelledby': 'dialog-title',
     onClick: (e) => { if (e.target === modal.current) modal.current.close(); },
     onClose: () => { if (!modal.current.open) setView('about'); } },
@@ -169,7 +176,6 @@ export function ParameterDialog({ api, running, groups, commandPreview, logs, ou
         view === 'record' && h(Recorder, { useRecording: (file) => { selectFile(file); modal.current.close(); } }),
         view === 'input-preview' && h('div', { className: 'thumbnails' },
           ...screenshots.map(({ t, url }, i) => h('div', { key: i }, h('img', { src: url, alt: `第 ${t} 秒` }), h('small', null, `${t}s`)))),
-        view === 'output-preview' && outputInfo && h(OutputPreview, { key: outputInfo.url, output: outputInfo }),
         view === 'logs' && h('pre', null, logs.join('\n')),
         view === 'about' && h('div', { className: 'about' },
           h('p', null, '音视频文件在浏览器内转换，不会上传。首次使用需要下载转换引擎。'),

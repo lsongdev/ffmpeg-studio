@@ -6,7 +6,7 @@ const ffmpeg = new FFmpeg();
 
 import { presets, quickGlobal, quickInput, quickOutput } from './presets.js';
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { InputPanel, ProcessPanel, OutputPanel, ParameterDialog } from './panels.js?v=workbench.1';
+import { PreviewPanel, ProcessPanel, OutputPanel, ParameterDialog } from './panels.js?v=lab';
 import { parseArgs, toggleOpt } from './command.js';
 import { toolArgs, inputStem, namedOutput, isAudio, audioFormats, videoFormats } from './operations.js';
 
@@ -32,6 +32,8 @@ const App = () => {
   const running = Boolean(stage);
   const [installEvent, setInstallEvent] = useState(null);
   const dialog = useRef(null);
+  const picker = useRef(null);
+  const chooseFile = () => picker.current?.click();
   useEffect(() => {
     const onPrompt = (event) => { event.preventDefault(); setInstallEvent(event); };
     const onInstall = () => setInstallEvent(null);
@@ -235,29 +237,40 @@ const App = () => {
     name: namedOutput(filename, inputStem(inputFile?.name) + '-converted', outputInfo.ext) };
   const openDialog = (view) => dialog.current.open(view);
   const runningLabel = progress === null ? stage : `${stage} ${progress}%`;
+  const exportAction = engine.phase === 'failed'
+    ? h('button', { className: 'primary', type: 'button', onClick: initialize }, '重新加载引擎')
+    : result && !running
+      ? h('a', { className: 'primary', href: result.url, download: result.name }, '保存文件 ↓')
+      : h('button', { className: 'primary', type: 'button', onClick: run,
+        disabled: !inputFile || engine.phase !== 'ready' || running }, running ? '导出中…' : '导出文件 ↓');
   return h('div', { className: 'workspace' },
     h('header', { className: 'app-header' },
       h('div', { className: 'brand' },
-        h('img', { src: './icon.svg', width: 40, height: 40, alt: '' }),
-        h('div', null, h('h1', null, 'FFmpeg Studio'), h('p', null, '浏览器里的音视频工作台'))),
+        h('span', { className: 'brand-mark', 'aria-hidden': 'true' }, '◫'),
+        h('h1', null, 'FFmpeg Studio'), h('small', null, '音视频工作台')),
       h('div', { className: 'header-actions' },
-        installEvent && h('button', { className: 'quiet', type: 'button', onClick: async () => {
+        installEvent && h('button', { className: 'quiet install-button', type: 'button', onClick: async () => {
           try { await installEvent.prompt(); } finally { setInstallEvent(null); }
         } }, '安装应用'),
-        h('button', { type: 'button', className: 'icon-button', title: '关于与安装', 'aria-label': '关于与安装', onClick: () => openDialog('about') }, '?'))),
+        h('button', { className: 'icon-button', type: 'button', 'aria-label': '关于与安装', title: '关于与安装', onClick: () => openDialog('about') }, '?'),
+        h('button', { className: 'quiet', type: 'button', disabled: running, onClick: () => openDialog('record') }, '录音'),
+        h('button', { className: 'primary', type: 'button', disabled: running, onClick: chooseFile }, inputFile ? '更换文件' : '选择文件'))),
+    h('input', { ref: picker, type: 'file', hidden: true, disabled: running, onChange: (event) => {
+      selectFile(event.currentTarget.files[0]); event.currentTarget.value = '';
+    } }),
     h('main', { className: 'panels' },
-      h(InputPanel, { file: inputFile, selectFile, screenshots, loadingThumbs, thumbError, running, openDialog, metadata }),
+      h(PreviewPanel, { file: inputFile, selectFile, chooseFile, result, screenshots, loadingThumbs, thumbError, running, openDialog, metadata }),
       h(ProcessPanel, { operation, changeOperation, settings, changeSetting, metadata, outputExt, preset, applyPreset, presets, running, openDialog, commandPreview }),
       h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running, error, logs, openDialog, filename,
         setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
         formats: operation === 'audio' || (operation === 'trim' && isAudio(inputFile)) ? audioFormats
-          : operation === 'trim' || operation === 'resize' ? videoFormats : undefined, preset, operation } )),
+          : operation === 'trim' || operation === 'resize' ? videoFormats : undefined, preset, operation, exportAction } )),
     h('footer', { className: 'actionbar' },
       h('div', { className: 'engine', 'data-phase': engine.phase },
         h('div', { role: 'status', className: 'status-line' }, h('span', { className: 'status-dot' }),
           running ? runningLabel : {
             downloading: engine.total ? `下载引擎 ${Math.min(100, Math.floor(engine.received / engine.total * 100))}%` : '正在下载引擎…',
-            initializing: '正在初始化引擎…', ready: outputInfo ? '转换完成' : '引擎就绪', failed: '引擎加载失败',
+            initializing: '正在初始化引擎…', ready: result ? '转换完成' : '引擎就绪', failed: '引擎加载失败',
           }[engine.phase]),
         (running || ['downloading', 'initializing'].includes(engine.phase)) && h('progress', {
           'aria-label': running ? '转换进度' : '引擎加载进度',
@@ -265,14 +278,8 @@ const App = () => {
           value: running ? progress ?? undefined : engine.total ? engine.received : undefined,
         }),
         engine.phase === 'failed' && h('span', { className: 'engine-error', role: 'alert' }, engine.message)),
-      h('span', { className: 'privacy' }, '文件只在本机处理'),
-      engine.phase === 'failed'
-        ? h('button', { className: 'primary', type: 'button', onClick: initialize }, '重新加载')
-        : outputInfo && !running
-          ? h('a', { className: 'primary', href: result.url, download: result.name }, '保存文件')
-          : h('button', { className: 'primary', type: 'button', onClick: run,
-            disabled: !inputFile || engine.phase !== 'ready' || running }, running ? '导出中…' : '导出文件')),
-    h(ParameterDialog, { api: dialog, running, commandPreview, logs, outputInfo, screenshots, selectFile, groups: [
+      h('span', { className: 'privacy' }, '文件只在本机处理')),
+    h(ParameterDialog, { api: dialog, running, commandPreview, logs, screenshots, selectFile, groups: [
       { id: 'global', label: '全局参数', value: globalOpts, change: updateOption(setGlobalOpts), quick: quickGlobal },
       { id: 'input', label: '输入参数', value: inputOpts, change: updateOption(setInputOpts), quick: quickInput },
       { id: 'output', label: '输出参数', value: outputOpts, change: updateOption(setOutputOpts), quick: quickOutput },
