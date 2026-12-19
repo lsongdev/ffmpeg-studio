@@ -1,6 +1,6 @@
 # FFmpeg Studio
 
-[Open the app](https://lsong.org/ffmpeg-demo/). Files are processed
+[Open the app](https://lsong.org/ffmpeg-studio/). Files are processed
 in the browser, not uploaded. The app uses the single-threaded FFmpeg
 module in [lsongdev/scripts](https://github.com/lsongdev/scripts/tree/master/ffmpeg).
 
