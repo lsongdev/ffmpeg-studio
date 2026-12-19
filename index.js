@@ -5,9 +5,9 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 const ffmpeg = new FFmpeg();
 
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=sources';
+import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=geometry';
 import { inputStem, namedOutput, isAudio } from './operations.js?v=tools';
-import { buildPipeline, defaults, modes } from './pipeline.js?v=sources';
+import { buildPipeline, defaults, modes } from './pipeline.js?v=geometry';
 import { newSource, removeSource } from './sources.js';
 import { probeMedia } from './probe.js';
 
@@ -278,7 +278,8 @@ const App = () => {
         settings, changeSetting, metadata, acceptMetadata, running:running || !active }),
       h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running:running || !active, error, logs, openDialog, filename,
         setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
-        mode, changeMode, changeSetting, settings, formats: modes[mode].formats, exportAction })),
+        mode, changeMode, changeSetting, settings, formats: modes[mode].formats, exportAction,
+        advanced:enabled.includes('advanced'),toggleAdvanced:()=>toggleTool('advanced') })),
     h('footer', { className: 'actionbar' },
       h('div', { className: 'engine', 'data-phase': engine.phase },
         h('div', { role: 'status', className: 'status-line' }, h('span', { className: 'status-dot' }),

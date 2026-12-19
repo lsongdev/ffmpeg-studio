@@ -15,7 +15,6 @@ export const groups = [
   {id:'volume',label:'音量',tag:'VOLUME',modes:['video','audio']},
   {id:'mute',label:'移除音轨',tag:'MUTE',modes:['video']},
   {id:'encoding',label:'画质和编码速度',tag:'ENCODE',modes:['video']},
-  {id:'advanced',label:'高级',tag:'EXTRA',modes:['video','audio']},
 ];
 
 export const defaults = {

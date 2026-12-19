@@ -1,7 +1,7 @@
 import { h, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
 import { formatFileSize } from './media.js?v=workbench';
 import { Timeline, timecode } from './timeline.js';
-import { groups, modes } from './pipeline.js?v=sources';
+import { groups, modes } from './pipeline.js?v=geometry';
 import { extraExample } from './extra-options.js';
 import { Recorder } from './recorder.js';
 
@@ -178,8 +178,10 @@ export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled,
       onBlur: (event) => { if (event.currentTarget.value !== '' && event.currentTarget.validity.valid) seek(Number(event.currentTarget.value)); } }));
   const field = (key,label,values) => h('label', { className:'field' }, h('span',null,label),
     select(label,settings[key],values,(v) => changeSetting(key,v)));
-  const checkbox = (key,label) => h('label',{className:'check-field'},
-    h('input',{type:'checkbox',checked:settings[key],onChange:(e) => changeSetting(key,e.currentTarget.checked)}),label);
+  const mirror = (key,label) => h('label',{className:'mirror-switch'},
+    h('span',null,label),
+    h('input',{className:'switch',type:'checkbox',role:'switch',checked:settings[key],
+      onChange:(e) => changeSetting(key,e.currentTarget.checked)}));
 
   const renderTool = (id) => {
     switch(id) {
@@ -197,19 +199,29 @@ export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled,
         h('div',{className:'control-row'},timeField('start','开始（秒）'),timeField('end','结束（秒）'),
           duration > 0 && h('small',{className:'selection-duration'},valid ? `选中 ${timecode(end-start,true)}` : '请检查起止点')));
       case 'resize': return field('height','目标高度 · 保持原比例',[360,480,720,1080,1440,2160].map((n) => [n,n+'p']));
-      case 'geometry': return h('div',{className:'inline-settings'},
-        field('rotation','顺时针旋转',[0,90,180,270].map((n) => [n,n+'°'])),
-        h('div',{className:'check-pair'},checkbox('flipH','水平翻转'),checkbox('flipV','垂直翻转')));
+      case 'geometry': return h('div',{className:'geometry-settings'},
+        h('div',{className:'field'},
+          h('span',{id:'rotation-label'},'顺时针旋转'),
+          h('div',{className:'segmented rotation-choices',role:'radiogroup','aria-labelledby':'rotation-label'},
+            ...[0,90,180,270].map((angle) => h('label',{key:angle},
+              h('input',{type:'radio',name:'rotation',value:String(angle),checked:settings.rotation===String(angle),
+                onChange:()=>changeSetting('rotation',String(angle))}),
+              h('span',null,angle+'°'))))),
+        h('div',{className:'mirror-controls'},
+          mirror('flipH','左右镜像'),mirror('flipV','上下镜像')),
+        h('p',{className:'muted'},'先旋转，再按旋转后画面的左右、上下方向镜像。两个开关可同时打开。'));
       case 'speed': return field('speed','播放倍速',[.5,.75,1,1.25,1.5,2].map((n) => [n,n+'×']));
-      case 'volume': return h('label',{className:'field'},h('span',null,'音量（%）'),
-        h('input',{type:'number',inputMode:'numeric',min:0,max:400,value:settings.gain,onInput:(e)=>changeSetting('gain',e.currentTarget.value)}));
+      case 'volume': return h('div',{className:'volume-settings'},
+        h('div',{className:'volume-heading'},
+          h('label',{htmlFor:'volume-slider'},'音量'),
+          h('output',{htmlFor:'volume-slider','aria-hidden':'true'},settings.gain+'%')),
+        h('input',{id:'volume-slider',type:'range',min:0,max:400,step:1,
+          value:settings.gain,'aria-valuetext':settings.gain+'%',
+          onInput:(e)=>changeSetting('gain',e.currentTarget.value)}),
+        h('div',{className:'volume-scale'},h('span',null,'0%'),
+          h('button',{type:'button',className:'text-button volume-reset',onClick:()=>changeSetting('gain','100')},'恢复原声 100%'),
+          h('span',null,'400%')));
       case 'mute': return h('p',{className:'muted'},'勾选后导出的视频不包含音轨。');
-      case 'advanced': return h('div',{className:'advanced-settings'},
-        h('label',{className:'field'},h('span',null,'自定义导出参数'),
-          h('textarea',{rows:2,maxLength:320,value:settings.extra,placeholder:extraExample(mode),spellcheck:false,
-            autocapitalize:'none',onInput:(e)=>changeSetting('extra',e.currentTarget.value)})),
-        h('p',{className:'muted'}, mode==='audio' ? '支持 -b:a、-ar、-ac；M4A 也支持 -movflags +faststart。'
-          : '支持 -crf、-preset、-b:v、-b:a、-r、-ar、-ac、-movflags +faststart（依格式而定）。'));
       case 'encoding': return h('div',{className:'inline-settings'},
         field('crf','画质',[['18','高'],['23','均衡'],['28','较小']]),
         field('encoderSpeed','编码速度',[['ultrafast','快'],['medium','标准'],['slow','慢']]));
@@ -244,7 +256,7 @@ const previewKind = (ext) =>
     : /^(mp3|m4a|wav|ogg|aac|flac)$/.test(ext) ? 'audio'
     : /^(jpg|jpeg|png|gif)$/.test(ext) ? 'img' : null;
 
-export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, logs, openDialog, filename, setFilename, suggestedName, formats: choices, mode, changeMode, changeSetting, settings, exportAction }) {
+export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, logs, openDialog, filename, setFilename, suggestedName, formats: choices, mode, changeMode, changeSetting, settings, exportAction, advanced, toggleAdvanced }) {
   const field = (key,label,values) => h('label',{className:'field'},h('span',null,label),
     select(label,settings[key],values,(v)=>changeSetting(key,v),running));
   return h(Panel, { id: 'output', actions: h('span', { className: 'local-pill' }, 'LOCAL') },
@@ -265,6 +277,17 @@ export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, erro
     mode === 'gif' && h('div',{className:'inline-settings'},
       field('gifWidth','最大宽度',[240,360,480,720].map((n)=>[n,n+' px'])),
       field('gifFps','帧率',[8,10,15,20].map((n)=>[n,n+' fps']))),
+    (mode === 'video' || mode === 'audio') && h('details',{className:'output-advanced'},
+      h('summary',null,h('span',null,'高级自定义'),advanced && h('small',{className:'muted'},'已启用')),
+      h('div',{className:'advanced-settings'},
+        h('label',{className:'mirror-switch'},
+          h('span',null,'使用自定义导出参数'),
+          h('input',{className:'switch',type:'checkbox',role:'switch',checked:advanced,disabled:running,onChange:toggleAdvanced})),
+        h('label',{className:'field'},h('span',null,'自定义导出参数'),
+          h('textarea',{rows:2,maxLength:320,value:settings.extra,placeholder:extraExample(mode),spellcheck:false,
+            autocapitalize:'none',disabled:running || !advanced,onInput:(e)=>changeSetting('extra',e.currentTarget.value)})),
+        h('p',{className:'muted'},mode==='audio' ? '支持 -b:a、-ar、-ac；M4A 也支持 -movflags +faststart。'
+          : '支持 -crf、-preset、-b:v、-b:a、-r、-ar、-ac、-movflags +faststart（依格式而定）。'))),
     error && h('p', { className: 'error-note', role: 'alert' }, error),
     (outputInfo || (error && logs.length > 0)) && h('div', { className: 'detail-row' },
       outputInfo && h('div', { className: 'file-name' },

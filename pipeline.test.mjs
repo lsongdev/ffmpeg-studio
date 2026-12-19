@@ -29,3 +29,8 @@ test('still frame offsets are measured from the start of the trimmed interval', 
   assert.ok(!output.includes('-t'));
   assert.throws(()=>args(['trim'],'frame','png',{start:'.5',end:'2',capture:'2'}),/有效范围/);
 });
+
+test('left/right and up/down mirror use the axes of the rotated image', () => {
+  const {output}=args(['geometry'],'video','mp4',{rotation:'90',flipH:true,flipV:true});
+  assert.equal(output[output.indexOf('-vf')+1],'transpose=1,hflip,vflip');
+});
