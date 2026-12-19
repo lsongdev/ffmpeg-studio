@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildPipeline, defaults } from './pipeline.js';
+
+const args = (enabled, mode, ext, values={}) => buildPipeline({enabled,mode,ext,values:{...defaults,...values},duration:3});
+test('trim, rotate, scale, speed, and volume combine in one command', () => {
+  const {input,output}=args(['trim','resize','geometry','speed','volume'],'video','mp4',
+    {start:'.5',end:'2',height:'360',rotation:'90',speed:'1.5',gain:'75'});
+  assert.deepEqual(input,['-ss','0.5']);
+  assert.deepEqual(output,['-t','1','-map','0:v:0','-vf','transpose=1,scale=-2:360,setpts=(PTS-STARTPTS)/1.5',
+    '-map','0:a?','-af','atempo=1.5,volume=0.75']);
+});
+test('audio exports use trim, speed and volume, not visual effects or mute', () => {
+  const {output}=args(['trim','resize','geometry','speed','volume','mute'],'audio','mp3',{speed:'2',gain:'80'});
+  assert.ok(!output.includes('-vf'));
+  assert.ok(!output.includes('-an'));
+  assert.deepEqual(output.slice(-2),['-af','atempo=2,volume=0.8']);
+});
+test('mute takes precedence for video; WebM uses VP9 instead of H.264', () => {
+  const {output}=args(['volume','mute','encoding'],'video','webm');
+  assert.ok(!output.includes('-af'));
+  assert.ok(output.includes('-an'));
+  assert.ok(output.includes('libvpx-vp9'));
+});
+test('still frame offsets are measured from the start of the trimmed interval', () => {
+  const {input,output}=args(['trim','speed','geometry'],'frame','jpg',{start:'.5',end:'2',capture:'.25',speed:'2',rotation:'90'});
+  assert.deepEqual(input,['-ss','0.75']);
+  assert.ok(output.includes('transpose=1'));
+  assert.ok(!output.includes('-t'));
+  assert.throws(()=>args(['trim'],'frame','png',{start:'.5',end:'2',capture:'2'}),/有效范围/);
+});

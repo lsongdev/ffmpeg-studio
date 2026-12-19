@@ -4,21 +4,21 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 
 const ffmpeg = new FFmpeg();
 
-import { presets, presetDefaults } from './tool-presets.js';
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=timeline-tools.1';
-import { toolArgs, presetArgs, presetFormats, inputStem, namedOutput, isAudio, audioFormats, videoFormats } from './operations.js?v=tools';
+import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=stack-editor';
+import { inputStem, namedOutput, isAudio } from './operations.js?v=tools';
+import { buildPipeline, defaults, modes } from './pipeline.js';
 
 const App = () => {
   const [engine, setEngine] = useState({ phase: 'downloading', received: 0, total: 0 });
   const [logs, setLogs] = useState([]);
   const [inputFile, setInputFile] = useState(null);
   const [outputInfo, setOutputInfo] = useState(null);
-  const [preset, setPreset] = useState(presets[0]);
   const [outputExt, setOutputExt] = useState('mp4');
   const [filename, setFilename] = useState('');
-  const [operation, setOperation] = useState('trim');
-  const [settings, setSettings] = useState({ start: '0', end: '', height: '720', bitrate: '192', ...presetDefaults });
+  const [mode, setMode] = useState('video');
+  const [enabled, setEnabled] = useState(['trim']);
+  const [settings, setSettings] = useState(defaults);
   const [metadata, setMetadata] = useState(null);
   const [progress, setProgress] = useState(null);
   const [stage, setStage] = useState('');
@@ -47,9 +47,9 @@ const App = () => {
     setMetadata(null);
     setSettings((previous) => ({ ...previous, start: '0', end: '' }));
     setFilename('');
-    if (operation === 'trim') setOutputExt(isAudio(file) ? 'm4a' : 'mp4');
-    if (operation === 'more' && !presetFormats(preset.id,file).includes(outputExt))
-      setOutputExt(presetFormats(preset.id,file)[0]);
+    const preferred = isAudio(file) ? 'audio' : file.type.startsWith('image/') ? 'frame' : 'video';
+    setMode(preferred);
+    setOutputExt(preferred === 'audio' ? 'm4a' : preferred === 'frame' ? 'jpg' : 'mp4');
     setOutputInfo(null);
     setProgress(null);
     setError(null);
@@ -124,15 +124,6 @@ const App = () => {
     if (outputInfo) URL.revokeObjectURL(outputInfo.url);
   }, [outputInfo]);
 
-  const applyPreset = (p) => {
-    setPreset(p);
-    setOutputExt(presetFormats(p.id,inputFile).includes(p.ext) ? p.ext : presetFormats(p.id,inputFile)[0]);
-    setOutputInfo(null);
-    setProgress(null);
-    setError(null);
-    setLogs([]);
-  };
-
   const run = async () => {
     if (!inputFile || engine.phase !== 'ready' || runningRef.current) return;
     if (!ffmpeg.loaded) {
@@ -163,9 +154,7 @@ const App = () => {
     let inputWritten = false;
     let conversionStarted = false;
     try {
-      const args = operation === 'more'
-        ? presetArgs(preset.id,settings,ext,metadata?.duration)
-        : toolArgs(operation, settings, ext, metadata?.duration);
+      const args = buildPipeline({enabled,mode,ext,values:settings,duration:metadata?.duration});
       const cmd = ['-loglevel', 'warning',
         ...args.input, '-i', inName, ...args.output, outName];
 
@@ -208,12 +197,13 @@ const App = () => {
     setLogs([]);
   };
 
-  const changeOperation = (next) => {
-    if (operation === next) return;
-    updateOption(setOperation)(next);
-    setOutputExt(next === 'audio' ? 'mp3' : next === 'more' ? preset.ext
-      : next === 'trim' && isAudio(inputFile) ? 'm4a' : 'mp4');
+  const changeMode = (next) => {
+    if (next === mode) return;
+    updateOption(setMode)(next);
+    setOutputExt(modes[next].formats[0]);
   };
+  const toggleTool = (key) => updateOption(setEnabled)((keys) =>
+    keys.includes(key) ? keys.filter((id) => id !== key) : [...keys,key]);
   const changeSetting = (key, value) => updateOption(setSettings)((previous) => ({ ...previous, [key]: value }));
   const result = outputInfo && { ...outputInfo,
     name: namedOutput(filename, inputStem(inputFile?.name) + '-converted', outputInfo.ext) };
@@ -240,12 +230,11 @@ const App = () => {
     } }),
     h('main', { className: 'panels' },
       h(SourcePanel, { file: inputFile, selectFile, chooseFile, running, openDialog, metadata }),
-      h(EditorPanel, { file: inputFile, result, screenshots, loadingThumbs, operation, changeOperation, settings, changeSetting,
-        metadata, outputExt, preset, applyPreset, presets, running }),
+      h(EditorPanel, { file: inputFile, result, screenshots, loadingThumbs, enabled, toggleTool, mode,
+        settings, changeSetting, metadata, running }),
       h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running, error, logs, openDialog, filename,
         setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
-        formats: operation === 'audio' || (operation === 'trim' && isAudio(inputFile)) ? audioFormats
-          : operation === 'trim' || operation === 'resize' ? videoFormats : presetFormats(preset.id,inputFile), exportAction } )),
+        mode, changeMode, changeSetting, settings, formats: modes[mode].formats, exportAction })),
     h('footer', { className: 'actionbar' },
       h('div', { className: 'engine', 'data-phase': engine.phase },
         h('div', { role: 'status', className: 'status-line' }, h('span', { className: 'status-dot' }),

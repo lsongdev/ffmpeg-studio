@@ -9,10 +9,10 @@ module in [lsongdev/scripts](https://github.com/lsongdev/scripts/tree/master/ffm
 - **输出** — choose a filename and format, then preview or download the result.
 
 Editing is the main workspace. Desktop keeps source on the left and export on the right; mobile uses a small top source strip and export below the editor. The trim timeline supports frame thumbnails, scrubbing, draggable in/out points and previewing the selected range.
-The preview can switch between the original and the exported file. Recording opens in a dialog. Each editing tool has its own controls; no FFmpeg arguments are needed. Install from the browser menu, or Safari's Share → Add
+The preview can switch between the original and the exported file. Recording opens in a dialog. The vertical tools list keeps sections open independently. Check each effect you want to apply; use the export panel to choose video, audio, a still frame, or GIF. No FFmpeg arguments are needed. Install from the browser menu, or Safari's Share → Add
 to Home Screen. The first run needs a network connection for the
 conversion engine. Large files are limited by browser memory.
 
 For local development, serve this directory over HTTP (for example
 `python3 -m http.server 8000`). Run the operation tests with
-`node --test operations.test.mjs`.
+`node --test *.test.mjs`.

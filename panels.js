@@ -1,7 +1,7 @@
 import { h, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
 import { formatFileSize } from './media.js?v=workbench';
 import { Timeline, timecode } from './timeline.js';
-import { fieldsFor } from './tool-presets.js';
+import { groups, modes } from './pipeline.js';
 import { Recorder } from './recorder.js';
 
 const labels = { input: '01 · 输入', process: '02 · 编辑', output: '03 · 输出' };
@@ -54,13 +54,13 @@ const select = (label, value, options, onChange, disabled) =>
   h('select', { 'aria-label': label, value, disabled, onChange: (e) => onChange(e.currentTarget.value) },
     ...options.map(([id, text]) => h('option', { key: id, value: id }, text)));
 
-export function EditorPanel({ file, result, screenshots, loadingThumbs, operation, changeOperation, settings, changeSetting, metadata,
-  outputExt, preset, applyPreset, presets, running }) {
+export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled, toggleTool, mode, settings, changeSetting, metadata, running }) {
   const [input,setInput] = useState(null);
   const [view,setView] = useState('input');
   const [current,setCurrent] = useState(0);
   const [playingSelection,setPlayingSelection] = useState(false);
   const player = useRef(null);
+  const trimEnabled = enabled.includes('trim');
   const selectionEnd = useRef(null);
   const pendingSeek = useRef(null);
   const showingResult = view === 'result' && !!result;
@@ -86,7 +86,7 @@ export function EditorPanel({ file, result, screenshots, loadingThumbs, operatio
   useEffect(() => {
     if (selectionEnd.current !== null) player.current?.pause?.();
     selectionEnd.current = null; setPlayingSelection(false);
-  }, [operation]);
+  }, [mode,trimEnabled]);
 
   useEffect(() => {
     if (!playingSelection) return;
@@ -154,51 +154,62 @@ export function EditorPanel({ file, result, screenshots, loadingThumbs, operatio
   }
   const timeField = (key,label) => h('label', { className: 'time-field' }, h('span', null,label),
     h('input', { type: 'number', min: 0, max: limit || undefined, step: '0.01', inputMode: 'decimal',
-      disabled: running, value: settings[key], placeholder: key === 'end' ? limit ? String(limit) : '结尾' : '0',
+      value: settings[key], placeholder: key === 'end' ? limit ? String(limit) : '结尾' : '0',
       onInput: (event) => changeSetting(key,event.currentTarget.value),
       onBlur: (event) => { if (event.currentTarget.value !== '' && event.currentTarget.validity.valid) seek(Number(event.currentTarget.value)); } }));
-  const tools = [['trim','裁切'],['resize','分辨率'],['audio','提取音频'],
-    ...presets.filter(({id}) => !['extract-audio','trim-video'].includes(id)).map(({id,label}) => [id,label])];
-  const active = operation === 'more' ? preset.id : operation;
+  const field = (key,label,values) => h('label', { className:'field' }, h('span',null,label),
+    select(label,settings[key],values,(v) => changeSetting(key,v)));
+  const checkbox = (key,label) => h('label',{className:'check-field'},
+    h('input',{type:'checkbox',checked:settings[key],onChange:(e) => changeSetting(key,e.currentTarget.checked)}),label);
+
+  const renderTool = (id) => {
+    switch(id) {
+      case 'trim': return h('div', { className: 'trim-controls' },
+        duration > 0 && h('div', { className: 'timeline-heading' },
+          h('button', { type:'button', className: 'quiet', disabled: !valid || showingResult, onClick:playSelection },
+            playingSelection ? '暂停' : '预览选段'),
+          h('span', { className:'timeline-clock' }, `${timecode(current,true)} / ${timecode(duration,true)}`)),
+        duration > 0 && h(Timeline, { duration:limit, start:Math.max(0,Math.min(end,start)), end, current, screenshots,
+          disabled:running || !trimEnabled,onBoundary:boundary,onSeek:seek }),
+        file && !duration && h('p',{className:'muted'},'无法读取时长时，可直接输入起止秒数。'),
+        duration > 0 && loadingThumbs && h('span',{className:'sr-only',role:'status'},'正在生成时间线缩略图…'),
+        h('div',{className:'control-row'},timeField('start','开始（秒）'),timeField('end','结束（秒）'),
+          duration > 0 && h('small',{className:'selection-duration'},valid ? `选中 ${timecode(end-start,true)}` : '请检查起止点')));
+      case 'resize': return field('height','目标高度 · 保持原比例',[360,480,720,1080,1440,2160].map((n) => [n,n+'p']));
+      case 'geometry': return h('div',{className:'inline-settings'},
+        field('rotation','顺时针旋转',[0,90,180,270].map((n) => [n,n+'°'])),
+        h('div',{className:'check-pair'},checkbox('flipH','水平翻转'),checkbox('flipV','垂直翻转')));
+      case 'speed': return field('speed','播放倍速',[.5,.75,1,1.25,1.5,2].map((n) => [n,n+'×']));
+      case 'volume': return h('label',{className:'field'},h('span',null,'音量（%）'),
+        h('input',{type:'number',inputMode:'numeric',min:0,max:400,value:settings.gain,onInput:(e)=>changeSetting('gain',e.currentTarget.value)}));
+      case 'mute': return h('p',{className:'muted'},'勾选后导出的视频不包含音轨。');
+      case 'encoding': return h('div',{className:'inline-settings'},
+        field('crf','画质',[['18','高'],['23','均衡'],['28','较小']]),
+        field('encoderSpeed','编码速度',[['ultrafast','快'],['medium','标准'],['slow','慢']]));
+    }
+  };
   return h(Panel, { id: 'process', actions: file && h('div', { className: 'stage-actions', role: 'group', 'aria-label': '预览来源' },
       h('button', { className: 'quiet', type: 'button', 'aria-pressed': !showingResult, onClick: () => setView('input') }, '原文件'),
       h('button', { className: 'quiet', type: 'button', 'aria-pressed': showingResult, disabled: !result, onClick: () => setView('result') }, '导出结果')) },
-    h('div', { className:'tool-tabs', role:'group', 'aria-label':'处理工具（可横向滚动）' },
-      ...tools.map(([id,label]) => h('button', { key:id, type:'button', disabled:running, 'aria-pressed':active===id,
-        onClick: () => {
-          const presetTool = presets.find((p) => p.id === id);
-          if (presetTool) { if (active !== id) { changeOperation('more'); applyPreset(presetTool); } }
-          else changeOperation(id);
-        } }, label))),
     h('div', { className: 'preview-stage' + (file ? ' loaded' : '') },
       !file ? h('p', { className:'stage-hint' }, '导入媒体后，在这里预览编辑内容')
         : preview && h(StageMedia, { key:preview.url, preview, player, onTime:setClock,
           onPause: () => { selectionEnd.current = null; setPlayingSelection(false); } })),
-    operation === 'trim' && h('div', { className: 'tool-settings trim-controls' },
-      duration > 0 && h('div', { className: 'timeline-heading' },
-        h('button', { type:'button', className: 'quiet', disabled: !valid || showingResult || running, onClick:playSelection },
-          playingSelection ? '暂停' : '预览选段'),
-        h('span', { className:'timeline-clock' }, `${timecode(current,true)} / ${timecode(duration,true)}`)),
-      duration > 0 && h(Timeline, { duration:limit, start: Math.max(0,Math.min(end,start)), end, current,
-        screenshots, disabled: running, onBoundary:boundary, onSeek:seek }),
-      file && !duration && h('p', { className:'muted' }, '无法读取时长时，可直接输入起止秒数。'),
-      duration > 0 && loadingThumbs && h('span', { className:'sr-only', role:'status' }, '正在生成时间线缩略图…'),
-      h('div', { className:'control-row' }, timeField('start','开始（秒）'),timeField('end','结束（秒）'),
-        duration > 0 && h('small',{className:'selection-duration'},valid ? `选中 ${timecode(end-start,true)}` : '请检查起止点'))),
-    operation === 'resize' && h('label', { className: 'field tool-settings' }, h('span', null, '目标高度 · 保持原比例'),
-      select('目标高度', settings.height, [360,480,720,1080,1440,2160].map((n) => [n, n + 'p']), (v) => changeSetting('height', v), running)),
-    operation === 'audio' && (/^(wav|flac)$/.test(outputExt)
-      ? h('p', { className: 'muted tool-settings' }, '无损输出，不用设置码率。')
-      : h('label', { className: 'field tool-settings' }, h('span', null, '音频码率'),
-        select('音频码率', settings.bitrate, [96,128,192,256,320].map((n) => [n, n + ' kbps']), (v) => changeSetting('bitrate', v), running))),
-    operation === 'more' && h('div', { className:'tool-settings preset-settings' },
-      preset.hint && h('p', { className:'muted' }, preset.hint),
-      fieldsFor(preset.id,outputExt).map(({key,label,values,min,max,step}) =>
-        h('label', { className:'field', key }, h('span', null,label),
-          values ? select(label,settings[key],values,(value) => changeSetting(key,value),running)
-            : h('input', { type:'number', inputMode:'decimal', value:settings[key], min,max,step, disabled:running,
-              onInput: (event) => changeSetting(key,event.currentTarget.value) }))),
-      !fieldsFor(preset.id,outputExt).length && !preset.hint && h('p', { className:'muted' }, '在输出区选择无损音频格式。')));
+    h('section', { className:'tools-list', 'aria-label':'可叠加的处理工具', tabIndex:0 },
+      h('div', {className:'tool-list-title'}, h('span',null,'处理工具'),
+        h('span',{className:'muted'},`已启用 ${groups.filter((g) => g.modes.includes(mode) && enabled.includes(g.id) && !(g.id==='volume'&&mode==='video'&&enabled.includes('mute'))).length}`)),
+      ...groups.filter((group) => group.modes.includes(mode)).map(({id,label,tag}) => {
+        const selected = enabled.includes(id);
+        const muted = id === 'volume' && mode === 'video' && enabled.includes('mute');
+        return h('div',{className:'operation-row',key:id},
+          h('details',{ref:(node)=>{ if (node && !node.dataset.ready) { node.dataset.ready='yes'; node.open=id==='trim'; } }},
+            h('summary',null,h('span',null,label),h('small',null,tag)),
+            h('fieldset',{className:'tool-settings',disabled:running || !selected || muted},
+              muted ? h('p',{className:'muted'},'已移除音轨，音量不会应用。') : renderTool(id))),
+          h('label',{className:'enable-tool'},
+            h('input',{type:'checkbox','aria-label':'启用' + label,checked:selected,disabled:running || muted,
+              onChange:()=>toggleTool(id)})));
+      })));
 }
 
 const previewKind = (ext) =>
@@ -206,14 +217,27 @@ const previewKind = (ext) =>
     : /^(mp3|m4a|wav|ogg|aac|flac)$/.test(ext) ? 'audio'
     : /^(jpg|jpeg|png|gif)$/.test(ext) ? 'img' : null;
 
-export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, logs, openDialog, filename, setFilename, suggestedName, formats: choices, exportAction }) {
+export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, logs, openDialog, filename, setFilename, suggestedName, formats: choices, mode, changeMode, changeSetting, settings, exportAction }) {
+  const field = (key,label,values) => h('label',{className:'field'},h('span',null,label),
+    select(label,settings[key],values,(v)=>changeSetting(key,v),running));
   return h(Panel, { id: 'output', actions: h('span', { className: 'local-pill' }, 'LOCAL') },
+    h('div', { className:'output-modes', role:'group', 'aria-label':'导出内容' },
+      ...Object.entries(modes).map(([id,{label}]) => h('button',{className:'quiet',type:'button',key:id,
+        disabled:running,'aria-pressed':mode===id,onClick:()=>changeMode(id)},label))),
     h('div', { className: 'destination' },
       h('label', { className: 'field' }, h('span', null, '文件名'),
         h('input', { 'aria-label': '文件名', type: 'text', value: filename, placeholder: suggestedName, disabled: running,
           maxLength: 120, onInput: (event) => setFilename(event.currentTarget.value) })),
       h('label', { className: 'field' }, h('span', null, '格式'),
         select('输出格式', outputExt, choices.map((format) => [format,format.toUpperCase()]),setOutputExt,running))),
+    mode === 'audio' && !['wav','flac'].includes(outputExt) &&
+      field('bitrate','音频码率',[96,128,192,256,320].map((n)=>[n,n+' kbps'])),
+    mode === 'frame' && h('label',{className:'field'},h('span',null,'取帧时间 · 从选段开头算（秒）'),
+      h('input',{type:'number',inputMode:'decimal',min:0,step:'.01',value:settings.capture,disabled:running,
+        onInput:(e)=>changeSetting('capture',e.currentTarget.value)})),
+    mode === 'gif' && h('div',{className:'inline-settings'},
+      field('gifWidth','最大宽度',[240,360,480,720].map((n)=>[n,n+' px'])),
+      field('gifFps','帧率',[8,10,15,20].map((n)=>[n,n+' fps']))),
     error && h('p', { className: 'error-note', role: 'alert' }, error),
     (outputInfo || (error && logs.length > 0)) && h('div', { className: 'detail-row' },
       outputInfo && h('div', { className: 'file-name' },
