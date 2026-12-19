@@ -1,4 +1,5 @@
 import { audioFormats, videoFormats, toolArgs } from './operations.js?v=tools';
+import { extraOptions } from './extra-options.js';
 
 export const modes = {
   video: { label:'视频', formats:videoFormats },
@@ -14,11 +15,12 @@ export const groups = [
   {id:'volume',label:'音量',tag:'VOLUME',modes:['video','audio']},
   {id:'mute',label:'移除音轨',tag:'MUTE',modes:['video']},
   {id:'encoding',label:'画质和编码速度',tag:'ENCODE',modes:['video']},
+  {id:'advanced',label:'高级',tag:'EXTRA',modes:['video','audio']},
 ];
 
 export const defaults = {
   start:'0',end:'',height:'720',bitrate:'192',rotation:'0',flipH:false,flipV:false,
-  speed:'1',gain:'100',crf:'23',encoderSpeed:'medium',capture:'0',gifWidth:'480',gifFps:'10',
+  speed:'1',gain:'100',crf:'23',encoderSpeed:'medium',capture:'0',gifWidth:'480',gifFps:'10',extra:'',
 };
 const rates = {ultrafast:'realtime',medium:'good',slow:'best'};
 const choices = (value, list) => {
@@ -79,6 +81,16 @@ export function buildPipeline({ enabled, mode, ext, values, duration }) {
     if (speed !== 1) af.push('atempo=' + speed);
     if (active('volume')) af.push('volume=' + numeric(values.gain,0,400)/100);
     if (af.length) output.push('-af',af.join(','));
+  }
+  if (active('advanced')) {
+    const extra = extraOptions(values.extra ?? '',mode,ext,mode==='video' && active('mute'));
+    const overridden = new Set(extra.filter((_,i)=>i%2===0));
+    const remaining = [];
+    for(let i=0;i<output.length;i++) {
+      if (overridden.has(output[i])) i++;
+      else remaining.push(output[i]);
+    }
+    return {input,output:[...remaining,...extra]};
   }
   return {input,output};
 }

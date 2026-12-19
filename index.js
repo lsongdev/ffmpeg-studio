@@ -5,21 +5,41 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 const ffmpeg = new FFmpeg();
 
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=stack-editor';
+import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=sources';
 import { inputStem, namedOutput, isAudio } from './operations.js?v=tools';
-import { buildPipeline, defaults, modes } from './pipeline.js';
+import { buildPipeline, defaults, modes } from './pipeline.js?v=sources';
+import { newSource, removeSource } from './sources.js';
+import { probeMedia } from './probe.js';
 
 const App = () => {
   const [engine, setEngine] = useState({ phase: 'downloading', received: 0, total: 0 });
   const [logs, setLogs] = useState([]);
-  const [inputFile, setInputFile] = useState(null);
+  const [library,setLibrary] = useState({items:[],active:null});
+  const sequence = useRef(0);
+  const active = library.items.find((source) => source.id === library.active);
+  const inputFile = active?.file;
+  const { mode, outputExt, filename, enabled, settings } =
+    active || {mode:'video',outputExt:'mp4',filename:'',enabled:['trim'],settings:defaults};
   const [outputInfo, setOutputInfo] = useState(null);
-  const [outputExt, setOutputExt] = useState('mp4');
-  const [filename, setFilename] = useState('');
-  const [mode, setMode] = useState('video');
-  const [enabled, setEnabled] = useState(['trim']);
-  const [settings, setSettings] = useState(defaults);
+  const changeSource = (key, value) => {
+    setLibrary((previous) => ({ ...previous,
+      items: previous.items.map((source) => source.id !== previous.active ? source :
+        { ...source, [key]: typeof value === 'function' ? value(source[key]) : value }),
+    }));
+  };
+  const setMode = (value) => changeSource('mode',value);
+  const setOutputExt = (value) => changeSource('outputExt',value);
+  const setFilename = (value) => changeSource('filename',value);
+  const setEnabled = (value) => changeSource('enabled',value);
+  const setSettings = (value) => changeSource('settings',value);
   const [metadata, setMetadata] = useState(null);
+  const [checkedFile, setCheckedFile] = useState(null);
+  const [probingFile, setProbingFile] = useState(null);
+  const probes = useRef(new WeakMap());
+  const acceptMetadata = (duration,width,height) => {
+    if (Number.isFinite(duration) && duration > 0)
+      setMetadata((previous) => previous?.duration ? previous : { duration,width,height });
+  };
   const [progress, setProgress] = useState(null);
   const [stage, setStage] = useState('');
   const [error, setError] = useState(null);
@@ -41,22 +61,34 @@ const App = () => {
     };
   }, []);
 
-  const selectFile = (file) => {
-    if (!file || runningRef.current) return;
-    setInputFile(file);
+  function clearCurrentMedia() {
     setMetadata(null);
-    setSettings((previous) => ({ ...previous, start: '0', end: '' }));
-    setFilename('');
-    const preferred = isAudio(file) ? 'audio' : file.type.startsWith('image/') ? 'frame' : 'video';
-    setMode(preferred);
-    setOutputExt(preferred === 'audio' ? 'm4a' : preferred === 'frame' ? 'jpg' : 'mp4');
+    setCheckedFile(null);
     setOutputInfo(null);
     setProgress(null);
     setError(null);
     setLogs([]);
     setScreenshots([]);
     setLoadingThumbs(false);
-  };
+  }
+  function addFiles(files) {
+    if (runningRef.current) return;
+    const entries = Array.from(files || []).filter((file) => file instanceof File)
+      .map((file) => newSource(++sequence.current,file));
+    if (!entries.length) return;
+    clearCurrentMedia();
+    setLibrary((previous) => ({items:[...previous.items,...entries],active:entries[0].id}));
+  }
+  function activateFile(id) {
+    if (runningRef.current || id === library.active) return;
+    clearCurrentMedia();
+    setLibrary((previous) => ({...previous,active:id}));
+  }
+  function forgetFile(id) {
+    if (runningRef.current) return;
+    if (id === library.active) clearCurrentMedia();
+    setLibrary((previous) => removeSource(previous,id));
+  }
 
   const [screenshots, setScreenshots] = useState([]);
   const [loadingThumbs, setLoadingThumbs] = useState(false);
@@ -102,23 +134,35 @@ const App = () => {
     if (isAudio(inputFile)) {
       readMediaDuration(inputFile, controller.signal)
         .then((duration) => { if (!controller.signal.aborted && duration) setMetadata({ duration }); })
-        .catch(() => {}); // Time entry remains available without browser metadata.
+        .catch(() => {})
+        .finally(() => { if (!controller.signal.aborted) setCheckedFile(inputFile); });
       return () => controller.abort();
     }
-    if (!inputFile.type.startsWith('video/') && !/\.(mov|mp4|mkv|webm|avi)$/i.test(inputFile.name)) return;
+    if (inputFile.type.startsWith('image/')) return;
     setLoadingThumbs(true);
     generateThumbnails(inputFile, controller.signal, (duration, width, height) => {
-      if (!controller.signal.aborted) setMetadata({ duration, width, height });
+      if (!controller.signal.aborted) acceptMetadata(duration,width,height);
     })
       .then((thumbs) => {
         if (!controller.signal.aborted) setScreenshots(thumbs);
       })
       .catch(() => {})
       .finally(() => {
-        if (!controller.signal.aborted) setLoadingThumbs(false);
+        if (!controller.signal.aborted) { setLoadingThumbs(false); setCheckedFile(inputFile); }
       });
     return () => controller.abort();
   }, [inputFile]);
+
+  useEffect(() => {
+    if (!inputFile || checkedFile !== inputFile || metadata?.duration || engine.phase !== 'ready') return;
+    let live = true;
+    let pending = probes.current.get(inputFile);
+    if (!pending) { pending = probeMedia(ffmpeg,inputFile); probes.current.set(inputFile,pending); }
+    setProbingFile(inputFile);
+    pending.then((data) => { if (live && data) acceptMetadata(data.duration,data.width,data.height); })
+      .finally(() => { setProbingFile((file) => file === inputFile ? null : file); });
+    return () => { live = false; };
+  }, [inputFile, checkedFile, Boolean(metadata?.duration), engine.phase]);
 
   useEffect(() => () => {
     if (outputInfo) URL.revokeObjectURL(outputInfo.url);
@@ -225,14 +269,14 @@ const App = () => {
           try { await installEvent.prompt(); } finally { setInstallEvent(null); }
         } }, '安装应用'),
         h('button', { className: 'icon-button', type: 'button', 'aria-label': '关于与安装', title: '关于与安装', onClick: () => openDialog('about') }, '?'))),
-    h('input', { ref: picker, type: 'file', hidden: true, disabled: running, onChange: (event) => {
-      selectFile(event.currentTarget.files[0]); event.currentTarget.value = '';
+    h('input', { ref: picker, type: 'file', multiple: true, hidden: true, disabled: running, onChange: (event) => {
+      addFiles(event.currentTarget.files); event.currentTarget.value = '';
     } }),
     h('main', { className: 'panels' },
-      h(SourcePanel, { file: inputFile, selectFile, chooseFile, running, openDialog, metadata }),
-      h(EditorPanel, { file: inputFile, result, screenshots, loadingThumbs, enabled, toggleTool, mode,
-        settings, changeSetting, metadata, running }),
-      h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running, error, logs, openDialog, filename,
+      h(SourcePanel, { entries:library.items, activeId:library.active, addFiles, activateFile, forgetFile, chooseFile, running, openDialog, metadata }),
+      h(EditorPanel, { key:library.active, file: inputFile, result, screenshots, loadingThumbs:loadingThumbs || (!!inputFile && (probingFile === inputFile || (!inputFile.type.startsWith('image/') && checkedFile !== inputFile))), enabled, toggleTool, mode,
+        settings, changeSetting, metadata, acceptMetadata, running:running || !active }),
+      h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running:running || !active, error, logs, openDialog, filename,
         setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
         mode, changeMode, changeSetting, settings, formats: modes[mode].formats, exportAction })),
     h('footer', { className: 'actionbar' },
@@ -249,7 +293,7 @@ const App = () => {
         }),
         engine.phase === 'failed' && h('span', { className: 'engine-error', role: 'alert' }, engine.message)),
       h('span', { className: 'privacy' }, '文件只在本机处理')),
-    h(ParameterDialog, { api: dialog, logs, selectFile }));
+    h(ParameterDialog, { api:dialog, logs, selectFile:(file)=>addFiles([file]) }));
 };
 
 ready(() => {

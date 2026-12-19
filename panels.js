@@ -1,7 +1,8 @@
 import { h, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
 import { formatFileSize } from './media.js?v=workbench';
 import { Timeline, timecode } from './timeline.js';
-import { groups, modes } from './pipeline.js';
+import { groups, modes } from './pipeline.js?v=sources';
+import { extraExample } from './extra-options.js';
 import { Recorder } from './recorder.js';
 
 const labels = { input: '01 · 输入', process: '02 · 编辑', output: '03 · 输出' };
@@ -18,9 +19,23 @@ function fileKind(file) {
   return previewKind(file.name.split('.').pop()?.toLowerCase());
 }
 
-export function SourcePanel({ file, selectFile, chooseFile, running, openDialog, metadata }) {
+export function SourcePanel({ entries, activeId, addFiles, activateFile, forgetFile, chooseFile, running, openDialog, metadata }) {
   const [drag, setDrag] = useState(false);
-  return h(Panel, { id: 'input' },
+  const list = useRef(null);
+  useEffect(() => {
+    const ul = list.current;
+    const row = ul?.querySelector('[aria-pressed="true"]')?.closest('li');
+    if (!row) return;
+    const scroll = ul.scrollHeight > ul.clientHeight ? ul : ul.closest('.panel-body');
+    if (!scroll) return;
+    const region = scroll.getBoundingClientRect();
+    const item = row.getBoundingClientRect();
+    if (item.bottom > region.bottom) scroll.scrollTop += item.bottom-region.bottom;
+    else if (item.top < region.top) scroll.scrollTop -= region.top-item.top;
+  }, [activeId]);
+  return h(Panel, { id: 'input', actions:
+      h('button',{className:'quiet',type:'button',disabled:running,onClick:chooseFile},'选择文件') },
+    h('button',{className:'quiet record-input',type:'button',disabled:running,onClick:()=>openDialog('record')},'录音'),
     h('div', { className: 'source-drop' + (drag ? ' dragging' : ''),
       onDragOver: (event) => {
         if (!Array.from(event.dataTransfer.types).includes('Files')) return;
@@ -29,15 +44,17 @@ export function SourcePanel({ file, selectFile, chooseFile, running, openDialog,
         if (!running) setDrag(true);
       },
       onDragLeave: (event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDrag(false); },
-      onDrop: (event) => { event.preventDefault(); setDrag(false); if (!running) selectFile(event.dataTransfer.files[0]); } },
-      h('div', { className: 'source-actions' },
-        h('button', { className: 'quiet', type: 'button', disabled: running, onClick: chooseFile }, file ? '更换文件' : '选择文件'),
-        h('button', { className: 'quiet', type: 'button', disabled: running, onClick: () => openDialog('record') }, '录音')),
-      h('p', { className: 'source-hint muted' }, drag ? '松开以导入' : '也可以将文件拖到这里')),
-    file && h('div', { className: 'source-info' },
-      h('strong', { title: file.name }, file.name),
-      h('small', null, [formatFileSize(file.size), metadata?.width ? `${metadata.width} × ${metadata.height}` : '',
-        metadata?.duration ? timecode(metadata.duration, true) : ''].filter(Boolean).join(' · '))));
+      onDrop: (event) => { event.preventDefault(); setDrag(false); if (!running) addFiles(event.dataTransfer.files); } },
+      h('p',null,drag ? '松开以导入' : '将文件拖到这里'),
+      h('small',{className:'muted'},'可一次拖入多个文件')),
+    entries.length > 0 && h('ul',{ref:list,className:'source-list','aria-label':'输入文件列表'},
+      ...entries.map(({id,file}) => h('li',{className:'source-row',key:id},
+        h('button',{className:'source-entry',type:'button',disabled:running,'aria-pressed':id===activeId,
+          onClick:()=>activateFile(id),title:file.name},
+          h('strong',null,file.name),
+          h('small',null,[formatFileSize(file.size),id===activeId && metadata?.duration ? timecode(metadata.duration,true):''].filter(Boolean).join(' · '))),
+        h('button',{className:'source-remove quiet',type:'button',disabled:running,'aria-label':'从列表移除 ' + file.name,
+          onClick:()=>forgetFile(id)},'×')))));
 }
 
 function StageMedia({ preview, player, onTime, onPause }) {
@@ -54,7 +71,7 @@ const select = (label, value, options, onChange, disabled) =>
   h('select', { 'aria-label': label, value, disabled, onChange: (e) => onChange(e.currentTarget.value) },
     ...options.map(([id, text]) => h('option', { key: id, value: id }, text)));
 
-export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled, toggleTool, mode, settings, changeSetting, metadata, running }) {
+export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled, toggleTool, mode, settings, changeSetting, metadata, acceptMetadata, running }) {
   const [input,setInput] = useState(null);
   const [view,setView] = useState('input');
   const [current,setCurrent] = useState(0);
@@ -111,6 +128,8 @@ export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled,
 
   function setClock(event) {
     const el = event.currentTarget;
+    if (event.type === 'loadedmetadata' && !showingResult)
+      acceptMetadata(el.duration,el.videoWidth,el.videoHeight);
     if (!showingResult && pendingSeek.current !== null && el.readyState >= 1) {
       const time = pendingSeek.current;
       pendingSeek.current = null;
@@ -171,7 +190,9 @@ export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled,
           h('span', { className:'timeline-clock' }, `${timecode(current,true)} / ${timecode(duration,true)}`)),
         duration > 0 && h(Timeline, { duration:limit, start:Math.max(0,Math.min(end,start)), end, current, screenshots,
           disabled:running || !trimEnabled,onBoundary:boundary,onSeek:seek }),
-        file && !duration && h('p',{className:'muted'},'无法读取时长时，可直接输入起止秒数。'),
+        !duration && h('div',{className:'timeline timeline-unavailable'},
+          h('div',{className:'timeline-strip'},h('span',null,
+            !file ? '导入音视频后，可拖动时间线裁切' : fileKind(file)==='img' ? '图片没有可裁切的时长' : loadingThumbs ? '正在读取媒体时长…' : '暂无时长，可直接输入起止秒数'))),
         duration > 0 && loadingThumbs && h('span',{className:'sr-only',role:'status'},'正在生成时间线缩略图…'),
         h('div',{className:'control-row'},timeField('start','开始（秒）'),timeField('end','结束（秒）'),
           duration > 0 && h('small',{className:'selection-duration'},valid ? `选中 ${timecode(end-start,true)}` : '请检查起止点')));
@@ -183,6 +204,12 @@ export function EditorPanel({ file, result, screenshots, loadingThumbs, enabled,
       case 'volume': return h('label',{className:'field'},h('span',null,'音量（%）'),
         h('input',{type:'number',inputMode:'numeric',min:0,max:400,value:settings.gain,onInput:(e)=>changeSetting('gain',e.currentTarget.value)}));
       case 'mute': return h('p',{className:'muted'},'勾选后导出的视频不包含音轨。');
+      case 'advanced': return h('div',{className:'advanced-settings'},
+        h('label',{className:'field'},h('span',null,'自定义导出参数'),
+          h('textarea',{rows:2,maxLength:320,value:settings.extra,placeholder:extraExample(mode),spellcheck:false,
+            autocapitalize:'none',onInput:(e)=>changeSetting('extra',e.currentTarget.value)})),
+        h('p',{className:'muted'}, mode==='audio' ? '支持 -b:a、-ar、-ac；M4A 也支持 -movflags +faststart。'
+          : '支持 -crf、-preset、-b:v、-b:a、-r、-ar、-ac、-movflags +faststart（依格式而定）。'));
       case 'encoding': return h('div',{className:'inline-settings'},
         field('crf','画质',[['18','高'],['23','均衡'],['28','较小']]),
         field('encoderSpeed','编码速度',[['ultrafast','快'],['medium','标准'],['slow','慢']]));
