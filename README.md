@@ -8,7 +8,7 @@ module in [lsongdev/scripts](https://github.com/lsongdev/scripts/tree/master/ffm
 - **处理** — switch between precise trimming, aspect-preserving resize, audio extraction and advanced presets.
 - **输出** — choose a filename and format, then preview or download the result.
 
-Editing is the main workspace. Desktop keeps source on the left and export on the right; mobile uses the same three sections stacked in a single scrollable page. The trim timeline supports frame thumbnails, scrubbing, draggable in/out points and previewing the selected range.
+Editing is the main workspace. Desktop keeps source on the left and export on the right; the desktop document stays within the viewport and long content scrolls inside its panel. Narrow touch screens use a single scrollable page. The trim timeline supports frame thumbnails, scrubbing, draggable in/out points and previewing the selected range.
 The preview can switch between the original and the exported file. Recording opens in a dialog. The vertical tools list keeps sections open independently. Check each effect you want to apply; use the export panel to choose video, audio, a still frame, or GIF. No FFmpeg arguments are needed. The optional Advanced section accepts selected export flags, for example `-crf 20 -r 30` for video or `-ar 48000 -ac 2` for audio. It cannot change inputs or output destinations. Install from the browser menu, or Safari's Share → Add
 to Home Screen. The first run needs a network connection for the
 conversion engine. Large files are limited by browser memory.
