@@ -1,281 +1,13 @@
 import { ready } from 'https://lsong.org/scripts/dom/index.js';
 import { h, render, useState, useEffect, useRef } from 'https://lsong.org/scripts/react/index.js';
-import { FFmpeg } from './ffmpeg/classes.js?v=20261114';
-import { fetchFile } from './ffmpeg/util/index.js';
-import { loadEngine } from './engine.js?v=20261114';
+import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=studio-20261219';
 
 const ffmpeg = new FFmpeg();
 
-const presets = [
-  {
-    id: 'extract-audio',
-    label: '提取音频',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vn -acodec libmp3lame -q:a 2',
-    ext: 'mp3',
-  },
-  {
-    id: 'transcode-video',
-    label: '视频转码',
-    global: '-loglevel warning',
-    input: '',
-    output: '-c:v libx264 -preset medium -crf 23 -c:a aac -b:a 128k',
-    ext: 'mp4',
-  },
-  {
-    id: 'trim-video',
-    label: '视频截取',
-    global: '-loglevel warning',
-    input: '-ss 00:00:00',
-    output: '-t 00:00:10 -c copy',
-    ext: 'mp4',
-  },
-  {
-    id: 'compress-audio',
-    label: '音频压缩',
-    global: '-loglevel warning',
-    input: '',
-    output: '-acodec libmp3lame -ab 128k',
-    ext: 'mp3',
-  },
-  {
-    id: 'audio-convert',
-    label: '音频转换',
-    global: '-loglevel warning',
-    input: '',
-    output: '-q:a 2',
-    ext: 'mp3',
-  },
-  {
-    id: 'mute-video',
-    label: '视频静音',
-    global: '-loglevel warning',
-    input: '',
-    output: '-an -c:v copy',
-    ext: 'mp4',
-  },
-  {
-    id: 'volume-adjust',
-    label: '音量调节',
-    global: '-loglevel warning',
-    input: '',
-    output: '-af "volume=1.5"',
-    ext: 'mp4',
-  },
-  {
-    id: 'rotate-90',
-    label: '旋转90度',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "transpose=1"',
-    ext: 'mp4',
-  },
-  {
-    id: 'flip-h',
-    label: '水平翻转',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "hflip"',
-    ext: 'mp4',
-  },
-  {
-    id: 'flip-v',
-    label: '垂直翻转',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "vflip"',
-    ext: 'mp4',
-  },
-  {
-    id: 'speed-2x',
-    label: '倍速2x',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "setpts=0.5*PTS" -af "atempo=2.0"',
-    ext: 'mp4',
-  },
-  {
-    id: 'speed-0.5x',
-    label: '慢放0.5x',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "setpts=2.0*PTS" -af "atempo=0.5"',
-    ext: 'mp4',
-  },
-  {
-    id: 'thumbnail',
-    label: '提取封面',
-    global: '-loglevel warning',
-    input: '-ss 00:00:05',
-    output: '-frames:v 1 -q:v 2',
-    ext: 'jpg',
-  },
-  {
-    id: 'gif-optimize',
-    label: 'GIF 优化',
-    global: '-loglevel warning',
-    input: '',
-    output: '-vf "fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"',
-    ext: 'gif',
-  },
-  {
-    id: 'custom',
-    label: '自定义',
-    global: '-loglevel info',
-    input: '',
-    output: '',
-    ext: 'mp4',
-  },
-];
-
-const quickGlobal = [
-  { label: 'quiet', value: '-loglevel quiet' },
-  { label: 'warning', value: '-loglevel warning' },
-  { label: 'info', value: '-loglevel info' },
-  { label: 'verbose', value: '-loglevel verbose' },
-  { label: '-y', value: '-y' },
-  { label: '-n', value: '-n' },
-];
-
-const quickInput = [
-  { label: 'seek', value: '-ss 00:00:00' },
-  { label: 'duration', value: '-t 00:00:10' },
-  { label: 'stop', value: '-to 00:00:10' },
-  { label: 'no-video', value: '-vn' },
-  { label: 'no-audio', value: '-an' },
-  { label: 'fps 30', value: '-r 30' },
-  { label: '1080p', value: '-s 1920x1080' },
-  { label: '720p', value: '-s 1280x720' },
-];
-
-const quickOutput = [
-  { label: 'h264', value: '-c:v libx264' },
-  { label: 'h265', value: '-c:v libx265' },
-  { label: 'vp9', value: '-c:v vp9' },
-  { label: 'copy', value: '-c copy' },
-  { label: 'aac', value: '-c:a aac' },
-  { label: 'mp3', value: '-acodec libmp3lame' },
-  { label: 'opus', value: '-c:a libopus' },
-  { label: 'crf 18', value: '-crf 18' },
-  { label: 'crf 23', value: '-crf 23' },
-  { label: 'fast', value: '-preset ultrafast' },
-  { label: 'medium', value: '-preset medium' },
-  { label: 'slow', value: '-preset slow' },
-  { label: '128k', value: '-b:a 128k' },
-  { label: '192k', value: '-b:a 192k' },
-  { label: '320k', value: '-b:a 320k' },
-  { label: 'no-video', value: '-vn' },
-  { label: 'no-audio', value: '-an' },
-  { label: 'scale 1080p', value: '-vf scale=1920:1080' },
-  { label: 'scale 720p', value: '-vf scale=1280:720' },
-  { label: 'fps 30', value: '-r 30' },
-  { label: 'fps 60', value: '-r 60' },
-  { label: '静音', value: '-an' },
-  { label: '音量2x', value: '-af "volume=2.0"' },
-  { label: '音量减半', value: '-af "volume=0.5"' },
-  { label: '顺时针90', value: '-vf "transpose=1"' },
-  { label: '逆时针90', value: '-vf "transpose=2"' },
-  { label: '水平翻转', value: '-vf "hflip"' },
-  { label: '垂直翻转', value: '-vf "vflip"' },
-  { label: '倍速2x', value: '-vf "setpts=0.5*PTS" -af "atempo=2.0"' },
-  { label: '慢放0.5x', value: '-vf "setpts=2.0*PTS" -af "atempo=0.5"' },
-  { label: 'GIF优化', value: '-vf "fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse"' },
-];
-
-const formatFileSize = (bytes) => {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-};
-
-const getMimeType = (ext) => {
-  const types = {
-    mp4: 'video/mp4', webm: 'video/webm', avi: 'video/x-msvideo',
-    mov: 'video/quicktime', mkv: 'video/x-matroska', gif: 'image/gif',
-    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
-    aac: 'audio/aac', flac: 'audio/flac',
-    jpg: 'image/jpeg', png: 'image/png',
-  };
-  return types[ext] || 'application/octet-stream';
-};
-
-const getFileExt = (name) => name.match(/\.[a-z0-9]+$/i)?.[0] || '';
-const describeError = (error) => error?.message || String(error);
-
-const waitForVideo = (video, event, signal) => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => finish(new Error('视频预览读取超时。')), 8_000);
-  const ready = () => finish();
-  const failed = () => finish(new Error('浏览器无法读取此视频。'));
-  const aborted = () => finish(signal.reason);
-  function finish(error) {
-    clearTimeout(timer);
-    video.removeEventListener(event, ready);
-    video.removeEventListener('error', failed);
-    signal.removeEventListener('abort', aborted);
-    if (error) reject(error);
-    else resolve();
-  }
-  video.addEventListener(event, ready);
-  video.addEventListener('error', failed);
-  signal.addEventListener('abort', aborted);
-});
-
-const generateThumbnails = async (file, signal) => {
-  const video = document.createElement('video');
-  const canvas = document.createElement('canvas');
-  canvas.width = 200;
-  canvas.height = 120;
-  const context = canvas.getContext('2d');
-  const url = URL.createObjectURL(file);
-
-  try {
-    video.preload = 'auto';
-    const metadata = waitForVideo(video, 'loadedmetadata', signal);
-    video.src = url;
-    await metadata;
-    const { duration, videoWidth, videoHeight } = video;
-    if (!Number.isFinite(duration) || duration < 1 || !videoWidth || !videoHeight) return [];
-
-    const scale = Math.max(canvas.width / videoWidth, canvas.height / videoHeight);
-    const width = videoWidth * scale;
-    const height = videoHeight * scale;
-    const thumbs = [];
-    for (let i = 0; i < 12; i++) {
-      signal.throwIfAborted();
-      const t = duration * (i + 0.5) / 12;
-      const frame = waitForVideo(video, 'seeked', signal);
-      video.currentTime = t;
-      await frame;
-      context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-      thumbs.push({ t: Number(t.toFixed(1)), url: canvas.toDataURL('image/jpeg') });
-    }
-    return thumbs;
-  } finally {
-    video.removeAttribute('src');
-    video.load();
-    URL.revokeObjectURL(url);
-  }
-};
-
-const toggleOpt = (current, value) => {
-  const key = value.split(' ')[0];
-  const exists = current.includes(key);
-  if (exists) {
-    return current
-      .split(' ')
-      .filter((_, i, arr) => {
-        if (arr[i] === key) return false;
-        if (i > 0 && arr[i - 1] === key) return false;
-        return true;
-      })
-      .join(' ')
-      .trim();
-  }
-  return current ? current + ' ' + value : value;
-};
+import { presets, quickGlobal, quickInput, quickOutput } from './presets.js';
+import { describeError, generateThumbnails, getMimeType, getFileExt } from './media.js';
+import { InputPanel, ProcessPanel, OutputPanel, ParameterDialog, steps } from './panels.js';
+import { parseArgs, toggleOpt, outputName } from './command.js';
 
 const App = () => {
   const [engine, setEngine] = useState({ phase: 'downloading', received: 0, total: 0 });
@@ -293,6 +25,32 @@ const App = () => {
   const loadRef = useRef(null);
   const runningRef = useRef(false);
   const running = Boolean(stage);
+  const [active, setActive] = useState('input');
+  const [installEvent, setInstallEvent] = useState(null);
+  const dialog = useRef(null);
+  const tabs = useRef(null);
+  useEffect(() => {
+    const onPrompt = (event) => { event.preventDefault(); setInstallEvent(event); };
+    const onInstall = () => setInstallEvent(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstall);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstall);
+    };
+  }, []);
+
+  const selectFile = (file) => {
+    if (!file || runningRef.current) return;
+    setInputFile(file);
+    setOutputInfo(null);
+    setProgress(null);
+    setError(null);
+    setLogs([]);
+    setScreenshots([]);
+    setLoadingThumbs(false);
+    setThumbError(null);
+  };
 
   const [screenshots, setScreenshots] = useState([]);
   const [loadingThumbs, setLoadingThumbs] = useState(false);
@@ -363,23 +121,7 @@ const App = () => {
     setOutputInfo(null);
     setProgress(null);
     setError(null);
-  };
-
-  const parseArgs = (str) => {
-    const args = [];
-    let current = '';
-    let inQuote = false;
-    for (const ch of str) {
-      if (ch === '"') { inQuote = !inQuote; continue; }
-      if (ch === ' ' && !inQuote) {
-        if (current) args.push(current);
-        current = '';
-      } else {
-        current += ch;
-      }
-    }
-    if (current) args.push(current);
-    return args;
+    setLogs([]);
   };
 
   const run = async () => {
@@ -391,15 +133,18 @@ const App = () => {
 
     const ext = outputExt.trim().toLowerCase();
     if (!/^[a-z0-9]+$/.test(ext)) {
+      setActive('output');
       setError('请输入有效的输出格式，例如 mp3 或 mp4。');
       return;
     }
     if (!inputFile.size) {
+      setActive('output');
       setError('所选文件为空，请选择其他文件。');
       return;
     }
 
     runningRef.current = true;
+    setActive('output');
     setStage('正在读取文件…');
     setProgress(null);
     setOutputInfo(null);
@@ -408,13 +153,10 @@ const App = () => {
 
     const inName = 'input' + getFileExt(inputFile.name);
     const outName = 'output.' + ext;
-    let failureMessage = '读取输入文件失败';
+    let failureMessage = '请检查 FFmpeg 参数';
     let inputWritten = false;
     let conversionStarted = false;
     try {
-      await ffmpeg.writeFile(inName, await fetchFile(inputFile));
-      inputWritten = true;
-
       const cmd = [
         ...parseArgs(globalOpts),
         ...parseArgs(inputOpts),
@@ -423,6 +165,9 @@ const App = () => {
         outName,
       ];
 
+      failureMessage = '读取输入文件失败';
+      await ffmpeg.writeFile(inName, new Uint8Array(await inputFile.arrayBuffer()));
+      inputWritten = true;
       setStage('正在转换…');
       failureMessage = '转换失败，请检查文件是否包含所需的音频或视频轨道，或查看下方日志';
       conversionStarted = true;
@@ -435,7 +180,7 @@ const App = () => {
       if (!data.byteLength) throw new Error('输出文件为空');
       const blob = new Blob([data], { type: getMimeType(ext) });
       const url = URL.createObjectURL(blob);
-      setOutputInfo({ name: outName, size: blob.size, url, ext });
+      setOutputInfo({ name: outputName(inputFile.name, ext), size: blob.size, url, ext });
     } catch (error) {
       setError(`${failureMessage}（${describeError(error)}）。`);
       if (!ffmpeg.loaded) {
@@ -458,206 +203,62 @@ const App = () => {
     inputOpts,
     '-i', inputFile ? 'input' + getFileExt(inputFile.name) : '<file>',
     outputOpts,
-    'output.' + outputExt,
+    'output.' + (outputExt.trim().toLowerCase() || '…'),
   ].filter(Boolean).join(' ');
 
-  return [
-    h('div', { className: 'app' },
-      h('div', null,
-        h('h1', null, 'ffmpeg'),
-        h('div', { className: 'engine-status', role: 'status' },
-          engine.phase === 'downloading' && [
-            h('div', null, `正在下载 FFmpeg… ${formatFileSize(engine.received)}${engine.total
-              ? ` / ${formatFileSize(engine.total)}（${Math.floor(engine.received / engine.total * 100)}%）` : ''}`),
-            h('progress', { 'aria-label': 'FFmpeg 下载进度', max: engine.total || 1, value: engine.total ? engine.received : undefined }),
-          ],
-          engine.phase === 'initializing' && '正在初始化 FFmpeg…',
-          engine.phase === 'ready' && 'FFmpeg 已就绪',
-        ),
-        engine.phase === 'failed' && h('div', { className: 'engine-status error' },
-          h('div', { role: 'alert' }, `无法加载转换引擎。 ${engine.message}`),
-          h('button', { type: 'button', onClick: initialize }, '重新加载 FFmpeg'),
-        ),
-
-        h('fieldset', { className: 'conversion-options', disabled: running },
-          // presets
-          h('section', null,
-            h('label', null, 'preset'),
-            h('div', { className: 'presets' },
-              ...presets.map((p) =>
-                h('button', {
-                  key: p.id,
-                  className: preset.id === p.id ? 'active' : '',
-                  onClick: () => applyPreset(p),
-                }, p.label)
-              )
-            )
-          ),
-
-          // input file
-          h('section', null,
-            h('label', null, 'input'),
-            h('input', {
-              type: 'file',
-              onChange: (e) => {
-                setInputFile(e.target.files[0] || null);
-                setOutputInfo(null);
-                setError(null);
-                setScreenshots([]);
-                setLoadingThumbs(false);
-                setThumbError(null);
-              },
-            }),
-            inputFile && h('div', { className: 'file-info' },
-              inputFile.name, ' ', formatFileSize(inputFile.size)
-            ),
-
-            // Thumbnails
-            loadingThumbs && h('div', { className: 'thumb-strip loading' }, '正在生成缩略图…'),
-            thumbError && h('div', { className: 'file-info', role: 'status' }, thumbError),
-            !loadingThumbs && screenshots.length > 0 && h('div', { className: 'thumb-strip' },
-              ...screenshots.map((thumb) =>
-                h('div', { className: 'thumb-item' },
-                  h('img', { src: thumb.url }),
-                  h('span', null, thumb.t + 's')
-                )
-              )
-            ),
-          ),
-
-          // global options
-          h('section', null,
-            h('label', null, 'global options'),
-            h('input', {
-              type: 'text',
-              value: globalOpts,
-              onChange: (e) => setGlobalOpts(e.target.value),
-              placeholder: '-loglevel info -y',
-            }),
-            h('div', { className: 'quick-btns' },
-              ...quickGlobal.map((q) =>
-                h('button', {
-                  key: q.value,
-                  onClick: () => setGlobalOpts(toggleOpt(globalOpts, q.value)),
-                }, q.label)
-              )
-            )
-          ),
-
-          // input options
-          h('section', null,
-            h('label', null, 'input options'),
-            h('input', {
-              type: 'text',
-              value: inputOpts,
-              onChange: (e) => setInputOpts(e.target.value),
-              placeholder: '-ss 00:00:00 -t 00:00:10',
-            }),
-            h('div', { className: 'quick-btns' },
-              ...quickInput.map((q) =>
-                h('button', {
-                  key: q.value,
-                  onClick: () => setInputOpts(toggleOpt(inputOpts, q.value)),
-                }, q.label)
-              )
-            )
-          ),
-
-          // output options
-          h('section', null,
-            h('label', null, 'output options'),
-            h('input', {
-              type: 'text',
-              value: outputOpts,
-              onChange: (e) => setOutputOpts(e.target.value),
-              placeholder: '-c:v libx264 -crf 23',
-            }),
-            h('div', { className: 'quick-btns' },
-              ...quickOutput.map((q) =>
-                h('button', {
-                  key: q.value,
-                  onClick: () => setOutputOpts(toggleOpt(outputOpts, q.value)),
-                }, q.label)
-              )
-            )
-          ),
-
-          // output extension
-          h('section', null,
-            h('label', null, 'output format'),
-            h('input', {
-              type: 'text',
-              value: outputExt,
-              onChange: (e) => setOutputExt(e.target.value),
-              placeholder: 'mp4',
-              style: { width: '80px' },
-            }),
-            h('div', { className: 'quick-btns' },
-              ...['mp4', 'webm', 'mov', 'avi', 'mkv', 'gif', 'mp3', 'wav', 'ogg', 'aac', 'flac', 'jpg', 'png'].map((ext) =>
-                h('button', {
-                  key: ext,
-                  onClick: () => setOutputExt(ext),
-                }, ext)
-              )
-            )
-          ),
-
-          // command preview
-          h('section', null,
-            h('label', null, 'command'),
-            h('pre', { className: 'command' }, commandPreview)
-          ),
-        ),
-
-        h('button', {
-          type: 'button',
-          className: 'run-btn',
-          onClick: run,
-          disabled: !inputFile || engine.phase !== 'ready' || running,
-        }, running ? stage : '开始转换'),
-
-        h('div', { className: 'conversion-status', role: 'status' },
-          running && (progress === null ? stage : `${stage} ${progress}%`),
-          !running && outputInfo && '转换完成',
-          engine.phase === 'downloading' && 'FFmpeg 下载完成后即可转换。',
-          engine.phase === 'initializing' && '正在等待 FFmpeg 初始化。',
-          !running && !inputFile && engine.phase === 'ready' && '请选择要转换的文件。',
-        ),
-        running && h('progress', { 'aria-label': '转换进度', max: 100, value: progress ?? undefined }),
-        error && h('div', { className: 'error', role: 'alert' }, error),
-
-        // output
-        outputInfo && h('section', null,
-          h('label', null, 'output'),
-          h('div', { className: 'output-info' },
-            h('span', null, outputInfo.name),
-            h('span', null, formatFileSize(outputInfo.size)),
-            h('a', { href: outputInfo.url, download: outputInfo.name, className: 'btn' }, 'download')
-          ),
-          /^(mp4|webm|mov)$/.test(outputInfo.ext) && h('video', { src: outputInfo.url, controls: true, style: { width: '100%' } }),
-          /^(mp3|wav|ogg|aac|flac)$/.test(outputInfo.ext) && h('audio', { src: outputInfo.url, controls: true, style: { width: '100%' } }),
-          /^(jpg|jpeg|png)$/.test(outputInfo.ext) && h('img', { src: outputInfo.url, style: { width: '100%' } })
-        ),
-
-        // logs
-        logs.length > 0 && h('section', null,
-          h('label', null, 'logs'),
-          h('pre', { className: 'logs' },
-            logs.map((l, i) => h('div', { key: i }, l))
-          )
-        ),
-
-        // footer
-        h('footer', { className: 'footer' },
-          'This application uses FFmpeg under the ',
-          h('a', { href: 'https://www.ffmpeg.org/legal.html', target: '_blank' }, 'LGPL/GPL'),
-          ' license. FFmpeg is a registered trademark of the ',
-          h('a', { href: 'https://www.ffmpeg.org/', target: '_blank' }, 'FFmpeg project'),
-          '.'
-        )
-      )
-    )
-  ];
+  const openDialog = (view) => dialog.current.open(view);
+  const runningLabel = progress === null ? stage : `${stage} ${progress}%`;
+  const changeTab = (event, i) => {
+    const delta = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2
+      : delta ? (i + delta + 3) % 3 : null;
+    if (next === null) return;
+    event.preventDefault();
+    tabs.current.children[next].focus();
+    setActive(steps[next].id);
+  };
+  return h('div', { className: 'workspace', 'data-active': active },
+    h('header', { className: 'app-header' },
+      h('div', { className: 'brand' },
+        h('img', { src: './icon.svg', width: 40, height: 40, alt: '' }),
+        h('div', null, h('h1', null, 'FFmpeg Studio'), h('p', null, '浏览器里的音视频工作台'))),
+      h('div', { className: 'header-actions' },
+        installEvent && h('button', { className: 'quiet', type: 'button', onClick: async () => {
+          try { await installEvent.prompt(); } finally { setInstallEvent(null); }
+        } }, '安装应用'),
+        h('button', { type: 'button', className: 'icon-button', title: '关于与安装', 'aria-label': '关于与安装', onClick: () => openDialog('about') }, '?'))),
+    h('nav', { ref: tabs, className: 'steps', role: 'tablist', 'aria-label': '转换步骤' },
+      ...steps.map(({ id, label }, i) => h('button', { key: id, type: 'button', role: 'tab', id: 'tab-' + id,
+        'aria-selected': active === id, 'aria-controls': 'panel-' + id, tabIndex: active === id ? 0 : -1,
+        onClick: () => setActive(id), onKeyDown: (event) => changeTab(event, i) },
+        h('span', { 'aria-hidden': 'true' }, '0' + (i + 1)), label))),
+    h('main', { className: 'panels' },
+      h(InputPanel, { file: inputFile, selectFile, screenshots, loadingThumbs, thumbError, running, next: () => setActive('process') }),
+      h(ProcessPanel, { preset, applyPreset, presets, running, openDialog, commandPreview, hasFile: Boolean(inputFile), chooseFile: () => setActive('input') }),
+      h(OutputPanel, { outputExt, setOutputExt, outputInfo, running, runningLabel, error, logs, openDialog })),
+    h('footer', { className: 'actionbar' },
+      h('div', { className: 'engine', 'data-phase': engine.phase },
+        h('div', { role: 'status', className: 'status-line' }, h('span', { className: 'status-dot' }),
+          running ? runningLabel : {
+            downloading: engine.total ? `下载引擎 ${Math.min(100, Math.floor(engine.received / engine.total * 100))}%` : '正在下载引擎…',
+            initializing: '正在初始化引擎…', ready: outputInfo ? '转换完成' : '引擎就绪', failed: '引擎加载失败',
+          }[engine.phase]),
+        (running || ['downloading', 'initializing'].includes(engine.phase)) && h('progress', {
+          'aria-label': running ? '转换进度' : '引擎加载进度',
+          max: running ? 100 : engine.total || 1,
+          value: running ? progress ?? undefined : engine.total ? engine.received : undefined,
+        }),
+        engine.phase === 'failed' && h('span', { className: 'engine-error', role: 'alert' }, engine.message)),
+      h('span', { className: 'privacy' }, '文件只在本机处理'),
+      engine.phase === 'failed'
+        ? h('button', { className: 'primary', type: 'button', onClick: initialize }, '重新加载')
+        : h('button', { className: 'primary', type: 'button', onClick: run,
+          disabled: !inputFile || engine.phase !== 'ready' || running }, running ? '转换中…' : '开始转换')),
+    h(ParameterDialog, { api: dialog, running, commandPreview, logs, groups: [
+      { id: 'global', label: '全局参数', value: globalOpts, change: setGlobalOpts, quick: quickGlobal },
+      { id: 'input', label: '输入参数', value: inputOpts, change: setInputOpts, quick: quickInput },
+      { id: 'output', label: '输出参数', value: outputOpts, change: setOutputOpts, quick: quickOutput },
+    ], toggleOpt }));
 };
 
 ready(() => {

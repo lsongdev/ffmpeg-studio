@@ -1,44 +1,18 @@
-<!DOCTYPE html>
-<html lang="en">
-
+<!doctype html>
+<html lang="zh-CN">
 <head>
-  <title>ffmpeg demo</title>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="description" content="homepage, blog, music and etc.">
-  <meta name="author" content="Lsong">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FFmpeg Studio</title>
+  <meta name="description" content="在浏览器里转换、裁剪音视频。文件只在本机处理。">
+  <meta name="theme-color" content="#eef4f5">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Lsong’s Web">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:creator" content="@lsongdev">
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/svg+xml" href="https://lsong.org/icon.svg">
-  <link rel="apple-touch-icon" sizes="128x128" type="image/png" href="https://lsong.org/icon-x128.png">
-  <link rel="apple-touch-icon" sizes="512x512" type="image/png" href="https://lsong.org/icon-x512.png">
-  <link rel="stylesheet" href="index.css?v=20261114">
-  <script type="module" src="index.js?v=20261114"></script>
+  <meta name="apple-mobile-web-app-title" content="FFmpeg Studio">
+  <link rel="manifest" href="./manifest.json?v=studio">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./index.css?v=studio">
+  <script type="module" src="./index.js?v=studio"></script>
 </head>
-
-<body>
-  <header class="navbar">
-    <a href="/" class="heading navbar-brand">
-      <img src="https://lsong.org/icon.svg" alt="logo" class="logo" width="24">
-      <h1 class="title">ffmpeg</h1>
-    </a>
-    <nav>
-      <a href="//lsong.org">home</a>
-      <a href="//lsong.org/posts">blog</a>
-      <a href="//lsong.org/books">books</a>
-      <a href="//lsong.org/music">music</a>
-      <a href="//lsong.org/start">apps</a>
-      <x-inbox></x-inbox>
-    </nav>
-    <hr />
-  </header>
-  <main id="app" class="layout-content"></main>
-</body>
-
+<body><div id="app"></div><noscript>请启用 JavaScript 以使用 FFmpeg Studio。</noscript></body>
 </html>
