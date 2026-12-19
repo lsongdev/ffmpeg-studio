@@ -256,3 +256,17 @@ dialog::backdrop { background: #171b1f99; }
   width: 100%; min-width: 0; padding: 6px; resize: vertical; color: var(--ink);
   background: var(--surface); border: 1px solid var(--edge); border-radius: 3px; font: 16px var(--mono);
 }
+
+/* On phones the page is the scroll surface; expanded controls never fight a nested scroller. */
+@media (max-width: 900px) {
+  .workspace { height: auto; min-height: 100dvh; display: block; }
+  .panels { grid-template-rows: auto auto auto; }
+  .panel, .panel-body, #panel-input .panel-body, #panel-process .panel-body {
+    min-height: 0; overflow: visible;
+  }
+  .source-list { max-height: none; overflow: visible; }
+  .preview-stage { flex: none; height: clamp(150px,32svh,330px); }
+  .preview-stage:not(.loaded) { height: 90px; }
+  .tools-list { flex: none; min-height: 0; max-height: none; overflow: visible; }
+  .tool-list-title { position: static; }
+}
