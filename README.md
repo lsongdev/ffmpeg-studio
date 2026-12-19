@@ -4,12 +4,11 @@
 in the browser, not uploaded. The app uses the single-threaded FFmpeg
 module in [lsongdev/scripts](https://github.com/lsongdev/scripts/tree/master/ffmpeg).
 
-- **输入** — pick or drop a media file; supported videos show thumbnails.
-- **处理** — choose a preset, or open 高级参数 for the global/input/output
-  arguments and command preview.
-- **输出** — choose a format, then preview or download the result.
+- **输入** — pick or drop a media file, or record audio in a dialog.
+- **处理** — switch between precise trimming, aspect-preserving resize, audio extraction and advanced presets.
+- **输出** — choose a filename and format, then preview or download the result.
 
-The three panels sit side by side on desktop and stack on narrower screens.
+The three panels split the workspace evenly: columns on desktop and rows on phones.
 Export and saving share one bottom action; previews and advanced parameters
 open in dialogs. Install from the browser menu, or Safari's Share → Add
 to Home Screen. The first run needs a network connection for the

@@ -38,7 +38,7 @@ const waitForVideo = (video, event, signal) => new Promise((resolve, reject) => 
   signal.addEventListener('abort', aborted);
 });
 
-export const generateThumbnails = async (file, signal) => {
+export const generateThumbnails = async (file, signal, onMetadata = () => {}) => {
   const video = document.createElement('video');
   const canvas = document.createElement('canvas');
   canvas.width = 200;
@@ -52,6 +52,7 @@ export const generateThumbnails = async (file, signal) => {
     video.src = url;
     await metadata;
     const { duration, videoWidth, videoHeight } = video;
+    onMetadata(Number.isFinite(duration) ? duration : null, videoWidth, videoHeight);
     if (!Number.isFinite(duration) || duration < 1 || !videoWidth || !videoHeight) return [];
 
     const scale = Math.max(canvas.width / videoWidth, canvas.height / videoHeight);
@@ -74,3 +75,19 @@ export const generateThumbnails = async (file, signal) => {
     URL.revokeObjectURL(url);
   }
 };
+
+export async function readMediaDuration(file, signal) {
+  const media = document.createElement('audio');
+  const url = URL.createObjectURL(file);
+  try {
+    media.preload = 'metadata';
+    const metadata = waitForVideo(media, 'loadedmetadata', signal);
+    media.src = url;
+    await metadata;
+    return Number.isFinite(media.duration) ? media.duration : null;
+  } finally {
+    media.removeAttribute('src');
+    media.load();
+    URL.revokeObjectURL(url);
+  }
+}
