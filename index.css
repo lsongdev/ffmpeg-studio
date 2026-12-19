@@ -96,7 +96,7 @@ audio.stage-media { width: min(100%,420px); }
 .unavailable-preview { color: #eeeeea; text-align: center; font-size: 12px; }
 .stage-hint { color: var(--muted); text-align: center; font-size: 13px; }
 .preview-stage:not(.loaded) { background: var(--wash); }
-.record-input { width: 100%; }
+.source-record::before { content: ""; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: #c45454; }
 .source-drop {
   display: grid; gap: 4px; place-items: center; min-height: 72px; padding: 10px 6px;
   border: 1px dashed var(--edge); text-align: center; font-size: 12px;
@@ -187,7 +187,6 @@ dialog::backdrop { background: #171b1f99; }
   #panel-input .panel-head { padding-block: 2px; }
   #panel-input .panel-head button { min-height: 27px; }
   #panel-input .panel-body { gap: 4px; padding: 4px 6px; }
-  #panel-input .record-input { min-height: 29px; }
   .source-drop { display: none; }
   .source-list { max-height: 76px; overflow: auto; scrollbar-width: thin; }
   .source-entry { padding-block: 2px; }
@@ -207,7 +206,7 @@ dialog::backdrop { background: #171b1f99; }
 @media (min-width: 640px) and (max-width: 900px) and (hover: hover) and (pointer: fine) {
   .panels {
     width: 100%; grid-template-rows: minmax(0,1fr); grid-template-areas: "source editor export";
-    grid-template-columns: minmax(145px,19vw) minmax(0,1fr) minmax(172px,23vw);
+    grid-template-columns: minmax(191px,21vw) minmax(0,1fr) minmax(172px,23vw);
   }
   .source-drop { display: grid; }
   .source-list { max-height: none; overflow: visible; }
@@ -270,6 +269,7 @@ dialog::backdrop { background: #171b1f99; }
     min-height: 0; overflow: visible;
   }
   .source-list { max-height: none; overflow: visible; }
+  #panel-input .panel-body:not(:has(.source-list)) { display: none; }
   .preview-stage { flex: none; height: clamp(150px,32svh,330px); }
   .preview-stage:not(.loaded) { height: 90px; }
   .tools-list { flex: none; min-height: 0; max-height: none; overflow: visible; }

@@ -33,9 +33,9 @@ export function SourcePanel({ entries, activeId, addFiles, activateFile, forgetF
     if (item.bottom > region.bottom) scroll.scrollTop += item.bottom-region.bottom;
     else if (item.top < region.top) scroll.scrollTop -= region.top-item.top;
   }, [activeId]);
-  return h(Panel, { id: 'input', actions:
-      h('button',{className:'quiet',type:'button',disabled:running,onClick:chooseFile},'选择文件') },
-    h('button',{className:'quiet record-input',type:'button',disabled:running,onClick:()=>openDialog('record')},'录音'),
+  return h(Panel, { id: 'input', actions: h('div',{className:'header-actions source-header-actions'},
+      h('button',{className:'quiet source-record',type:'button',disabled:running,onClick:()=>openDialog('record')},'录音'),
+      h('button',{className:'quiet',type:'button',disabled:running,onClick:chooseFile},'选择文件')) },
     h('div', { className: 'source-drop' + (drag ? ' dragging' : ''),
       onDragOver: (event) => {
         if (!Array.from(event.dataTransfer.types).includes('Files')) return;
