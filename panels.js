@@ -1,5 +1,5 @@
 import { h, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
-import { formatFileSize } from './media.js';
+import { formatFileSize } from './media.js?v=workbench';
 import { tools } from './operations.js';
 import { Recorder } from './recorder.js';
 

@@ -5,8 +5,8 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 const ffmpeg = new FFmpeg();
 
 import { presets, quickGlobal, quickInput, quickOutput } from './presets.js';
-import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js';
-import { InputPanel, ProcessPanel, OutputPanel, ParameterDialog } from './panels.js?v=workbench';
+import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
+import { InputPanel, ProcessPanel, OutputPanel, ParameterDialog } from './panels.js?v=workbench.1';
 import { parseArgs, toggleOpt } from './command.js';
 import { toolArgs, inputStem, namedOutput, isAudio, audioFormats, videoFormats } from './operations.js';
 
