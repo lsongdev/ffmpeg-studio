@@ -1,7 +1,7 @@
 import { h, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
 import { formatFileSize } from './media.js?v=workbench';
 import { Timeline, timecode } from './timeline.js';
-import { fieldsFor } from './presets.js?v=tools';
+import { fieldsFor } from './tool-presets.js';
 import { Recorder } from './recorder.js';
 
 const labels = { input: '01 · 输入', process: '02 · 编辑', output: '03 · 输出' };

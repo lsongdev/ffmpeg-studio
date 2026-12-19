@@ -1,3 +1,4 @@
+export const tools = [['trim','裁切'],['resize','分辨率'],['audio','提取音频'],['more','更多']];
 export const audioFormats = ['mp3','m4a','wav','flac','ogg','aac'];
 export const videoFormats = ['mp4','webm','mov','mkv'];
 const audioCodecs = { mp3: 'libmp3lame', m4a: 'aac', aac: 'aac', wav: 'pcm_s16le', flac: 'flac', ogg: 'libvorbis' };

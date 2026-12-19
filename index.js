@@ -4,9 +4,9 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 
 const ffmpeg = new FFmpeg();
 
-import { presets, presetDefaults } from './presets.js?v=tools';
+import { presets, presetDefaults } from './tool-presets.js';
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=timeline-tools';
+import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=timeline-tools.1';
 import { toolArgs, presetArgs, presetFormats, inputStem, namedOutput, isAudio, audioFormats, videoFormats } from './operations.js?v=tools';
 
 const App = () => {
