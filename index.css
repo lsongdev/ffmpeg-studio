@@ -70,7 +70,6 @@ button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent);
 #panel-input { grid-area: source; }
 .export-column {
   grid-area: export; display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 10px;
-  container-type: inline-size;
 }
 .export-column > #panel-output { flex: 1 1 auto; }
 .export-column > .log-panel { flex: none; }
@@ -171,20 +170,14 @@ pre { font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere
 .log-title::before { content: "▸"; color: var(--muted); }
 .log-panel[open] .log-title::before { content: "▾"; }
 .log-panel[open] .log-head { border-bottom: 1px solid var(--edge); }
-.log-status, .status-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.log-status { color: var(--muted); font-size: 11px; }
 .status-dot { flex: none; width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
-.log-status[data-failed="true"] .status-dot { background: var(--color-danger,#b42318); }
-.log-status progress { flex-shrink: 1; min-width: 18px; width: clamp(28px,12vw,140px); height: 4px; accent-color: var(--accent); }
-.log-percent { min-width: 4ch; text-align: right; font: 10px var(--mono); }
-/* The narrow output column keeps the status and title on the first row. */
-@container (max-width: 290px) {
-  .log-head:has(progress) { position: relative; padding-bottom: 6px; }
-  .log-status progress {
-    position: absolute; inset-inline: 8px; bottom: 2px; width: calc(100% - 16px); height: 3px;
-  }
-  .log-status .status-line { min-width: 0; }
+.log-title[data-failed="true"] .status-dot { background: var(--color-danger,#b42318); }
+.log-meter {
+  display: flex; align-items: center; gap: 6px; color: var(--muted);
+  flex: 1 1 0; min-width: 0; max-width: 165px;
 }
+.log-meter progress { flex: 1 1 0; min-width: 0; height: 4px; margin: 0; accent-color: var(--accent); }
+.log-percent { flex: none; min-width: 4ch; text-align: right; font: 10px var(--mono); }
 .log-body {
   max-height: min(140px,24dvh); overflow: auto; overscroll-behavior: contain;
   scrollbar-width: thin; background: var(--wash);

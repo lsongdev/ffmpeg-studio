@@ -307,14 +307,12 @@ export function LogPanel({ logs, status, percent, failed, busy, engineError }) {
     onToggle: (event) => {
       if (event.currentTarget.open) { follow.current = true; scrollToEnd(); }
     } },
-    h('summary', { className: 'panel-head log-head' },
-      h('span', { className: 'log-title' }, '转换日志'),
-      h('span', { className: 'log-status', 'data-failed': failed },
-        h('span', { role: 'status', className: 'status-line' },
-          h('span', { className: 'status-dot', 'aria-hidden': 'true' }), status),
-        (busy || percent !== null) && h('progress', {
-          'aria-label': '转换进度', max: 100, value: percent ?? undefined,
-        }),
+    h('summary', { className: 'panel-head log-head', title: '展开或收起详细日志' },
+      h('span', { className: 'sr-only' }, '转换日志：'),
+      h('span', { role: 'status', className: 'log-title', 'data-failed': failed },
+        h('span', { className: 'status-dot', 'aria-hidden': 'true' }), status),
+      (busy || percent !== null) && h('span', { className: 'log-meter' },
+        h('progress', { 'aria-label': '转换进度', max: 100, value: percent ?? undefined }),
         percent !== null && h('span', { className: 'log-percent' }, percent + '%'))),
     h('div', { ref: body, className: 'log-body', role: 'region', 'aria-label': '详细日志', tabIndex: 0,
       onScroll: (event) => {
