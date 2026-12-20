@@ -7,15 +7,16 @@ const ffmpeg = new FFmpeg();
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
 import { SourcePanel, EditorPanel, OutputPanel, RecordingDialog, LogPanel } from './panels.js?v=conversion-log';
 import { inputStem, namedOutput, isAudio } from './operations.js?v=tools';
-import { buildPipeline, defaults, modes } from './pipeline.js?v=geometry';
+import { buildPipeline, defaults, modes } from './pipeline.js?v=timestamp-progress';
 import { newSource, removeSource } from './sources.js';
 import { probeMedia } from './probe.js';
+import { trackConversion } from './progress.js';
 
 const App = () => {
   const [engine, setEngine] = useState({ phase: 'downloading', received: 0, total: 0 });
   const [logs, setLogs] = useState([]);
   const appendLog = (message) => setLogs((entries) => [...entries.slice(-199), message]);
-  const converting = useRef(false);
+  const conversionProgress = useRef(null);
   const [library,setLibrary] = useState({items:[],active:null});
   const sequence = useRef(0);
   const active = library.items.find((source) => source.id === library.active);
@@ -101,21 +102,16 @@ const App = () => {
   };
 
   useEffect(() => {
-    const log = ({ message }) => {
-      if (converting.current && message?.trim()) appendLog(message);
-    };
-    const reportProgress = ({ progress }) => {
-      if (converting.current && Number.isFinite(progress) && progress >= 0) {
-        setProgress((previous) => Math.max(previous ?? 0, Math.min(99, Math.round(progress * 100))));
-      }
+    const log = ({ type, message }) => {
+      if (!conversionProgress.current || !message?.trim()) return;
+      if (type === 'stdout') conversionProgress.current(message);
+      else appendLog(message);
     };
     ffmpeg.on('log', log);
-    ffmpeg.on('progress', reportProgress);
     initialize();
     return () => {
       loadRef.current?.abort();
       ffmpeg.off('log', log);
-      ffmpeg.off('progress', reportProgress);
       ffmpeg.terminate();
     };
   }, []);
@@ -195,7 +191,7 @@ const App = () => {
     let conversionStarted = false;
     try {
       const args = buildPipeline({enabled,mode,ext,values:settings,duration:metadata?.duration});
-      const cmd = ['-loglevel', 'info', '-hide_banner',
+      const cmd = ['-loglevel', 'info', '-hide_banner', '-nostats', '-progress', 'pipe:1',
         ...args.input, '-i', inName, ...args.output, outName];
 
       failureMessage = '读取输入文件失败';
@@ -204,13 +200,17 @@ const App = () => {
       setStage('正在转换…');
       failureMessage = '转换失败，请检查文件是否包含所需的音频或视频轨道，或展开底部日志';
       conversionStarted = true;
-      converting.current = true;
+      conversionProgress.current = trackConversion(args.outputDuration, setProgress, () => {
+        setStage('正在收尾…');
+        setProgress(null);
+      });
       let exitCode;
       try { exitCode = await ffmpeg.exec(cmd); }
-      finally { converting.current = false; }
+      finally { conversionProgress.current = null; }
       if (exitCode !== 0) throw new Error(`FFmpeg 退出码 ${exitCode}`);
 
       setStage('正在读取转换结果…');
+      setProgress(null);
       appendLog('正在读取转换结果…');
       failureMessage = '读取转换结果失败';
       const data = await ffmpeg.readFile(outName);

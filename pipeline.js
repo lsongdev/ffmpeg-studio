@@ -52,6 +52,9 @@ export function buildPipeline({ enabled, mode, ext, values, duration }) {
     output.push('-t',String((stop-start)/speed));
   }
   if (start) input.push('-ss',String(start));
+  const plannedEnd = Number.isFinite(duration) && duration > 0
+    ? Math.min(stop ?? duration,duration) : stop;
+  const outputDuration = mode !== 'frame' && plannedEnd > start ? (plannedEnd-start)/speed : null;
 
   if (mode !== 'audio') {
     output.push('-map','0:v:0');
@@ -89,7 +92,7 @@ export function buildPipeline({ enabled, mode, ext, values, duration }) {
       if (overridden.has(output[i])) i++;
       else remaining.push(output[i]);
     }
-    return {input,output:[...remaining,...extra]};
+    return {input,output:[...remaining,...extra],outputDuration};
   }
-  return {input,output};
+  return {input,output,outputDuration};
 }
