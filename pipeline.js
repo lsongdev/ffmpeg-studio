@@ -47,7 +47,9 @@ export function buildPipeline({ enabled, mode, ext, values, duration }) {
     const last = stop ?? duration;
     const frame = numeric(values.capture,0,last ? Math.max(0,last-start-.001) : Number.MAX_SAFE_INTEGER);
     start += frame;
-    output.push('-frames:v','1','-q:v','2');
+    output.push('-frames:v','1','-update','1');
+    // This WASM core's optimized MJPEG Huffman path can trap on normal frames.
+    if (ext === 'jpg') output.push('-c:v','mjpeg','-huffman','default','-q:v','2');
   } else if (stop !== null) {
     output.push('-t',String((stop-start)/speed));
   }

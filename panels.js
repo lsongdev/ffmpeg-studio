@@ -1,7 +1,7 @@
 import { h, useEffect, useRef, useState } from 'https://lsong.org/scripts/react/index.js';
 import { formatFileSize } from './media.js?v=workbench';
 import { Timeline, timecode } from './timeline.js';
-import { groups, modes } from './pipeline.js?v=geometry';
+import { groups, modes } from './pipeline.js?v=cover-jpeg';
 import { extraExample } from './extra-options.js';
 import { Recorder } from './recorder.js';
 

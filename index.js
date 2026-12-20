@@ -5,9 +5,9 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 const ffmpeg = new FFmpeg();
 
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { SourcePanel, EditorPanel, OutputPanel, RecordingDialog, LogPanel } from './panels.js?v=log-status-title';
+import { SourcePanel, EditorPanel, OutputPanel, RecordingDialog, LogPanel } from './panels.js?v=cover-jpeg';
 import { inputStem, namedOutput, isAudio } from './operations.js?v=tools';
-import { buildPipeline, defaults, modes } from './pipeline.js?v=timestamp-progress';
+import { buildPipeline, defaults, modes } from './pipeline.js?v=cover-jpeg';
 import { newSource, removeSource } from './sources.js';
 import { probeMedia } from './probe.js';
 import { trackConversion } from './progress.js';

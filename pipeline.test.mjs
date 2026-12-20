@@ -34,3 +34,11 @@ test('left/right and up/down mirror use the axes of the rotated image', () => {
   const {output}=args(['geometry'],'video','mp4',{rotation:'90',flipH:true,flipV:true});
   assert.equal(output[output.indexOf('-vf')+1],'transpose=1,hflip,vflip');
 });
+
+test('cover JPEG uses the standard Huffman tables and writes a single image', () => {
+  const jpg = args([], 'frame', 'jpg').output;
+  assert.deepEqual(jpg.slice(0,10),['-frames:v','1','-update','1','-c:v','mjpeg','-huffman','default','-q:v','2']);
+  const png = args([], 'frame', 'png').output;
+  assert.deepEqual(png.slice(0,4),['-frames:v','1','-update','1']);
+  assert.ok(!png.includes('-huffman'));
+});
