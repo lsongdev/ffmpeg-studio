@@ -100,6 +100,10 @@ audio.stage-media { width: min(100%,420px); }
 .unavailable-preview { color: #eeeeea; text-align: center; font-size: 12px; }
 .stage-hint { color: var(--muted); text-align: center; font-size: 13px; }
 .preview-stage:not(.loaded) { background: var(--wash); }
+.source-header-actions {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: stretch; gap: 5px;
+}
+.source-header-actions > button { margin: 0; }
 .source-record::before { content: ""; width: 6px; height: 6px; margin-right: 4px; border-radius: 50%; background: #c45454; }
 .source-drop {
   display: grid; gap: 4px; place-items: center; min-height: 72px; padding: 10px 6px;
@@ -167,8 +171,6 @@ pre { font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere
 .log-head { min-height: 36px; cursor: pointer; list-style: none; border-bottom: 0; }
 .log-head::-webkit-details-marker { display: none; }
 .log-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; white-space: nowrap; }
-.log-title::before { content: "▸"; color: var(--muted); }
-.log-panel[open] .log-title::before { content: "▾"; }
 .log-panel[open] .log-head { border-bottom: 1px solid var(--edge); }
 .status-dot { flex: none; width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
 .log-title[data-failed="true"] .status-dot { background: var(--color-danger,#b42318); }
