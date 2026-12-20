@@ -5,9 +5,9 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 const ffmpeg = new FFmpeg();
 
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { SourcePanel, EditorPanel, OutputPanel, RecordingDialog, LogPanel } from './panels.js?v=cover-jpeg';
+import { SourcePanel, EditorPanel, OutputPanel, RecordingDialog, LogPanel } from './panels.js?v=export-compat';
 import { inputStem, namedOutput, isAudio } from './operations.js?v=tools';
-import { buildPipeline, defaults, modes } from './pipeline.js?v=cover-jpeg';
+import { buildPipeline, defaults, modes } from './pipeline.js?v=export-compat';
 import { newSource, removeSource } from './sources.js';
 import { probeMedia } from './probe.js';
 import { trackConversion } from './progress.js';
@@ -220,16 +220,20 @@ const App = () => {
       appendLog('转换完成，文件可保存。');
       setOutputInfo({ name: namedOutput(filename, inputStem(inputFile.name) + '-converted', ext), size: blob.size, url, ext });
     } catch (error) {
-      const message = `${failureMessage}（${describeError(error)}）。`;
+      const detail = describeError(error);
+      const engineTrapped = /\bRuntimeError\b|out of bounds memory access|memory access out of bounds/i.test(detail);
+      const message = engineTrapped ? `转换引擎异常停止。请重新加载引擎后再试。（${detail}）`
+        : `${failureMessage}（${detail}）。`;
       setError(message);
       appendLog(message);
+      if (engineTrapped) ffmpeg.terminate();
       if (!ffmpeg.loaded) {
         setEngine({ phase: 'failed', message: '转换引擎已停止，请重新加载。' });
       }
     } finally {
       const cleanup = [];
-      if (inputWritten) cleanup.push(ffmpeg.deleteFile(inName));
-      if (conversionStarted) cleanup.push(ffmpeg.deleteFile(outName));
+      if (ffmpeg.loaded && inputWritten) cleanup.push(ffmpeg.deleteFile(inName));
+      if (ffmpeg.loaded && conversionStarted) cleanup.push(ffmpeg.deleteFile(outName));
       await Promise.allSettled(cleanup);
       runningRef.current = false;
       setStage('');

@@ -54,6 +54,9 @@ export function buildPipeline({ enabled, mode, ext, values, duration }) {
     output.push('-t',String((stop-start)/speed));
   }
   if (start) input.push('-ss',String(start));
+  // Stop feeding the GIF palette filter at the trim boundary. An output-only
+  // limit still makes palettegen scan and buffer the unselected tail.
+  if (mode === 'gif' && stop !== null) input.push('-t',String(stop-start));
   const plannedEnd = Number.isFinite(duration) && duration > 0
     ? Math.min(stop ?? duration,duration) : stop;
   const outputDuration = mode !== 'frame' && plannedEnd > start ? (plannedEnd-start)/speed : null;
@@ -73,14 +76,22 @@ export function buildPipeline({ enabled, mode, ext, values, duration }) {
     }
     if (vf.length) output.push('-vf',vf.join(','));
   }
-  if (mode === 'video' && active('encoding')) {
-    const crf=choices(values.crf,['18','23','28']), enc=choices(values.encoderSpeed,['ultrafast','medium','slow']);
-    if (ext === 'webm') output.push('-c:v','libvpx-vp9','-b:v','0','-crf',crf,'-deadline',rates[enc]);
-    else output.push('-c:v','libx264','-pix_fmt','yuv420p','-crf',crf,'-preset',enc);
+  if (mode === 'video') {
+    const crf=active('encoding') ? choices(values.crf,['18','23','28']) : defaults.crf;
+    const enc=active('encoding') ? choices(values.encoderSpeed,['ultrafast','medium','slow']) : defaults.encoderSpeed;
+    if (ext === 'webm') {
+      // VP9 and Opus can trap in the pinned single-thread WASM build.
+      output.push('-c:v','libvpx','-pix_fmt','yuv420p','-b:v','2M','-crf',crf,
+        '-deadline',rates[enc],'-cpu-used',enc==='ultrafast'?'4':enc==='medium'?'2':'0');
+    } else if (active('encoding')) {
+      output.push('-c:v','libx264','-pix_fmt','yuv420p','-crf',crf,'-preset',enc);
+    }
   }
   if (mode === 'audio') output.push(...toolArgs('audio',values,ext,duration).output);
-  else if (mode === 'video' && !active('mute')) output.push('-map','0:a?');
-  else output.push('-an');
+  else if (mode === 'video' && !active('mute')) {
+    output.push('-map','0:a?');
+    if (ext === 'webm') output.push('-c:a','libvorbis');
+  } else output.push('-an');
   if (mode === 'audio' || (mode === 'video' && !active('mute'))) {
     if (speed !== 1) af.push('atempo=' + speed);
     if (active('volume')) af.push('volume=' + numeric(values.gain,0,400)/100);

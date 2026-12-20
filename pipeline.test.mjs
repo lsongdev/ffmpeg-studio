@@ -16,11 +16,15 @@ test('audio exports use trim, speed and volume, not visual effects or mute', () 
   assert.ok(!output.includes('-an'));
   assert.deepEqual(output.slice(-2),['-af','atempo=2,volume=0.8']);
 });
-test('mute takes precedence for video; WebM uses VP9 instead of H.264', () => {
+test('mute takes precedence; WebM uses the compatible VP8/Vorbis pair', () => {
   const {output}=args(['volume','mute','encoding'],'video','webm');
   assert.ok(!output.includes('-af'));
   assert.ok(output.includes('-an'));
-  assert.ok(output.includes('libvpx-vp9'));
+  assert.ok(output.includes('libvpx'));
+  assert.ok(!output.includes('libvorbis'));
+  const normal = args([], 'video', 'webm').output;
+  assert.ok(normal.includes('libvpx'));
+  assert.ok(normal.includes('libvorbis'));
 });
 test('still frame offsets are measured from the start of the trimmed interval', () => {
   const {input,output}=args(['trim','speed','geometry'],'frame','jpg',{start:'.5',end:'2',capture:'.25',speed:'2',rotation:'90'});
@@ -41,4 +45,12 @@ test('cover JPEG uses the standard Huffman tables and writes a single image', ()
   const png = args([], 'frame', 'png').output;
   assert.deepEqual(png.slice(0,4),['-frames:v','1','-update','1']);
   assert.ok(!png.includes('-huffman'));
+});
+
+test('GIF trim bounds input buffering before palette generation and preserves speed', () => {
+  const {input,output,outputDuration} = args(['trim','speed'],'gif','gif',{start:'0.5',end:'2.5',speed:'2'});
+  assert.deepEqual(input,['-ss','0.5','-t','2']);
+  assert.deepEqual(output.slice(0,2),['-t','1']);
+  assert.match(output[output.indexOf('-vf')+1],/setpts=.*\/2,fps=10.*palettegen/);
+  assert.equal(outputDuration,1);
 });
