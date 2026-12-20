@@ -5,7 +5,7 @@ import { groups, modes } from './pipeline.js?v=geometry';
 import { extraExample } from './extra-options.js';
 import { Recorder } from './recorder.js';
 
-const labels = { input: '01 · 输入', process: '02 · 编辑', output: '03 · 输出' };
+const labels = { input: '输入', process: '编辑', output: '输出' };
 
 function Panel({ id, actions, children }) {
   return h('section', { className: 'panel', id: 'panel-' + id, 'aria-labelledby': id + '-title' },
@@ -19,7 +19,7 @@ function fileKind(file) {
   return previewKind(file.name.split('.').pop()?.toLowerCase());
 }
 
-export function SourcePanel({ entries, activeId, addFiles, activateFile, forgetFile, chooseFile, running, openDialog, metadata }) {
+export function SourcePanel({ entries, activeId, addFiles, activateFile, forgetFile, chooseFile, running, record, metadata }) {
   const [drag, setDrag] = useState(false);
   const list = useRef(null);
   useEffect(() => {
@@ -34,7 +34,7 @@ export function SourcePanel({ entries, activeId, addFiles, activateFile, forgetF
     else if (item.top < region.top) scroll.scrollTop -= region.top-item.top;
   }, [activeId]);
   return h(Panel, { id: 'input', actions: h('div',{className:'header-actions source-header-actions'},
-      h('button',{className:'quiet source-record',type:'button',disabled:running,onClick:()=>openDialog('record')},'录音'),
+      h('button',{className:'quiet source-record',type:'button',disabled:running,onClick:record},'录音'),
       h('button',{className:'quiet',type:'button',disabled:running,onClick:chooseFile},'选择文件')) },
     h('div', { className: 'source-drop' + (drag ? ' dragging' : ''),
       onDragOver: (event) => {
@@ -256,7 +256,7 @@ const previewKind = (ext) =>
     : /^(mp3|m4a|wav|ogg|aac|flac)$/.test(ext) ? 'audio'
     : /^(jpg|jpeg|png|gif)$/.test(ext) ? 'img' : null;
 
-export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, logs, openDialog, filename, setFilename, suggestedName, formats: choices, mode, changeMode, changeSetting, settings, exportAction, advanced, toggleAdvanced }) {
+export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, error, filename, setFilename, suggestedName, formats: choices, mode, changeMode, changeSetting, settings, exportAction, advanced, toggleAdvanced }) {
   const field = (key,label,values) => h('label',{className:'field'},h('span',null,label),
     select(label,settings[key],values,(v)=>changeSetting(key,v),running));
   return h(Panel, { id: 'output', actions: h('span', { className: 'local-pill' }, 'LOCAL') },
@@ -289,32 +289,53 @@ export function OutputPanel({ outputExt, setOutputExt, outputInfo, running, erro
         h('p',{className:'muted'},mode==='audio' ? '支持 -b:a、-ar、-ac；M4A 也支持 -movflags +faststart。'
           : '支持 -crf、-preset、-b:v、-b:a、-r、-ar、-ac、-movflags +faststart（依格式而定）。'))),
     error && h('p', { className: 'error-note', role: 'alert' }, error),
-    (outputInfo || (error && logs.length > 0)) && h('div', { className: 'detail-row' },
-      outputInfo && h('div', { className: 'file-name' },
+    outputInfo && h('div', { className: 'detail-row' },
+      h('div', { className: 'file-name' },
         h('strong', { title: outputInfo.name }, outputInfo.name),
-        h('small', { className: 'muted' }, formatFileSize(outputInfo.size))),
-      logs.length > 0 && h('button', { type: 'button', className: 'text-button', onClick: () => openDialog('logs') }, '日志')),
+        h('small', { className: 'muted' }, formatFileSize(outputInfo.size)))),
     h('div', { className: 'export-action' }, exportAction));
 }
 
-export function ParameterDialog({ api, logs, selectFile }) {
+export function LogPanel({ logs, status, percent, failed, busy, engineError }) {
+  const body = useRef(null);
+  const follow = useRef(true);
+  const scrollToEnd = () => {
+    if (body.current) body.current.scrollTop = body.current.scrollHeight;
+  };
+  useEffect(() => { if (follow.current) scrollToEnd(); }, [logs, engineError]);
+  return h('details', { id: 'panel-log', className: 'panel log-panel',
+    onToggle: (event) => {
+      if (event.currentTarget.open) { follow.current = true; scrollToEnd(); }
+    } },
+    h('summary', { className: 'panel-head log-head' },
+      h('span', { className: 'log-title' }, '转换日志'),
+      h('span', { className: 'log-status', 'data-failed': failed },
+        h('span', { role: 'status', className: 'status-line' },
+          h('span', { className: 'status-dot', 'aria-hidden': 'true' }), status),
+        (busy || percent !== null) && h('progress', {
+          'aria-label': '转换进度', max: 100, value: percent ?? undefined,
+        }),
+        percent !== null && h('span', { className: 'log-percent' }, percent + '%'))),
+    h('div', { ref: body, className: 'log-body', role: 'region', 'aria-label': '详细日志', tabIndex: 0,
+      onScroll: (event) => {
+        const el = event.currentTarget;
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 20;
+      } },
+      engineError && h('p', { className: 'engine-error', role: 'alert' }, engineError),
+      logs.length > 0 ? h('pre', null, logs.join('\n'))
+        : !engineError && h('p', { className: 'muted' }, '开始转换后，详细日志会显示在这里。')));
+}
+
+export function RecordingDialog({ api, selectFile }) {
   const modal = useRef(null);
-  const [view, setView] = useState('about');
-  api.current = { open: (next) => { setView(next); modal.current.showModal(); } };
-  const titles = { logs: '转换日志', about: '关于 FFmpeg Studio',
-    record: '录音' };
+  const [open, setOpen] = useState(false);
+  api.current = { open: () => { modal.current.showModal(); setOpen(true); } };
   return h('dialog', { ref: modal, 'aria-labelledby': 'dialog-title',
     onClick: (e) => { if (e.target === modal.current) modal.current.close(); },
-    onClose: () => { if (!modal.current.open) setView('about'); } },
+    onClose: () => { if (!modal.current.open) setOpen(false); } },
     h('article', { className: 'dialog-frame' },
-      h('header', null, h('h2', { id: 'dialog-title' }, titles[view]),
+      h('header', null, h('h2', { id: 'dialog-title' }, '录音'),
         h('button', { className: 'icon-button', type: 'button', 'aria-label': '关闭', onClick: () => modal.current.close() }, '×')),
       h('div', { className: 'dialog-body' },
-        view === 'record' && h(Recorder, { useRecording: (file) => { selectFile(file); modal.current.close(); } }),
-        view === 'logs' && h('pre', null, logs.join('\n')),
-        view === 'about' && h('div', { className: 'about' },
-          h('p', null, '音视频文件在浏览器内转换，不会上传。首次使用需要下载转换引擎。'),
-          h('p', null, 'iPhone / iPad：在 Safari 的分享菜单选择「添加到主屏幕」。桌面浏览器：通过地址栏或浏览器菜单安装。'),
-          h('p', null, '本工具使用 ', h('a', { href: 'https://ffmpegwasm.netlify.app/', target: '_blank', rel: 'noreferrer' }, 'ffmpeg.wasm'),
-            '。', h('a', { href: 'https://www.ffmpeg.org/legal.html', target: '_blank', rel: 'noreferrer' }, 'FFmpeg 许可与商标说明'))))));
+        open && h(Recorder, { useRecording: (file) => { selectFile(file); modal.current.close(); } }))));
 }

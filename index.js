@@ -5,7 +5,7 @@ import { FFmpeg, loadEngine } from 'https://lsong.org/scripts/ffmpeg/index.js?v=
 const ffmpeg = new FFmpeg();
 
 import { describeError, generateThumbnails, getMimeType, getFileExt, readMediaDuration } from './media.js?v=workbench';
-import { SourcePanel, EditorPanel, OutputPanel, ParameterDialog } from './panels.js?v=geometry-record';
+import { SourcePanel, EditorPanel, OutputPanel, RecordingDialog, LogPanel } from './panels.js?v=conversion-log';
 import { inputStem, namedOutput, isAudio } from './operations.js?v=tools';
 import { buildPipeline, defaults, modes } from './pipeline.js?v=geometry';
 import { newSource, removeSource } from './sources.js';
@@ -14,6 +14,8 @@ import { probeMedia } from './probe.js';
 const App = () => {
   const [engine, setEngine] = useState({ phase: 'downloading', received: 0, total: 0 });
   const [logs, setLogs] = useState([]);
+  const appendLog = (message) => setLogs((entries) => [...entries.slice(-199), message]);
+  const converting = useRef(false);
   const [library,setLibrary] = useState({items:[],active:null});
   const sequence = useRef(0);
   const active = library.items.find((source) => source.id === library.active);
@@ -46,21 +48,9 @@ const App = () => {
   const loadRef = useRef(null);
   const runningRef = useRef(false);
   const running = Boolean(stage);
-  const [installEvent, setInstallEvent] = useState(null);
   const dialog = useRef(null);
   const picker = useRef(null);
   const chooseFile = () => picker.current?.click();
-  useEffect(() => {
-    const onPrompt = (event) => { event.preventDefault(); setInstallEvent(event); };
-    const onInstall = () => setInstallEvent(null);
-    window.addEventListener('beforeinstallprompt', onPrompt);
-    window.addEventListener('appinstalled', onInstall);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onPrompt);
-      window.removeEventListener('appinstalled', onInstall);
-    };
-  }, []);
-
   function clearCurrentMedia() {
     setMetadata(null);
     setCheckedFile(null);
@@ -111,10 +101,12 @@ const App = () => {
   };
 
   useEffect(() => {
-    const log = ({ message }) => setLogs((entries) => [...entries.slice(-99), message]);
+    const log = ({ message }) => {
+      if (converting.current && message?.trim()) appendLog(message);
+    };
     const reportProgress = ({ progress }) => {
-      if (Number.isFinite(progress) && progress >= 0) {
-        setProgress(Math.min(99, Math.round(progress * 100)));
+      if (converting.current && Number.isFinite(progress) && progress >= 0) {
+        setProgress((previous) => Math.max(previous ?? 0, Math.min(99, Math.round(progress * 100))));
       }
     };
     ffmpeg.on('log', log);
@@ -177,11 +169,15 @@ const App = () => {
 
     const ext = outputExt.trim().toLowerCase();
     if (!/^[a-z0-9]+$/.test(ext)) {
-      setError('请输入有效的输出格式，例如 mp3 或 mp4。');
+      const message = '请输入有效的输出格式，例如 mp3 或 mp4。';
+      setError(message);
+      setLogs([message]);
       return;
     }
     if (!inputFile.size) {
-      setError('所选文件为空，请选择其他文件。');
+      const message = '所选文件为空，请选择其他文件。';
+      setError(message);
+      setLogs([message]);
       return;
     }
 
@@ -190,7 +186,7 @@ const App = () => {
     setProgress(null);
     setOutputInfo(null);
     setError(null);
-    setLogs([]);
+    setLogs(['正在读取输入文件…']);
 
     const inName = 'input' + getFileExt(inputFile.name);
     const outName = 'output.' + ext;
@@ -199,27 +195,34 @@ const App = () => {
     let conversionStarted = false;
     try {
       const args = buildPipeline({enabled,mode,ext,values:settings,duration:metadata?.duration});
-      const cmd = ['-loglevel', 'warning',
+      const cmd = ['-loglevel', 'info', '-hide_banner',
         ...args.input, '-i', inName, ...args.output, outName];
 
       failureMessage = '读取输入文件失败';
       await ffmpeg.writeFile(inName, new Uint8Array(await inputFile.arrayBuffer()));
       inputWritten = true;
       setStage('正在转换…');
-      failureMessage = '转换失败，请检查文件是否包含所需的音频或视频轨道，或查看输出区的日志';
+      failureMessage = '转换失败，请检查文件是否包含所需的音频或视频轨道，或展开底部日志';
       conversionStarted = true;
-      const exitCode = await ffmpeg.exec(cmd);
+      converting.current = true;
+      let exitCode;
+      try { exitCode = await ffmpeg.exec(cmd); }
+      finally { converting.current = false; }
       if (exitCode !== 0) throw new Error(`FFmpeg 退出码 ${exitCode}`);
 
       setStage('正在读取转换结果…');
+      appendLog('正在读取转换结果…');
       failureMessage = '读取转换结果失败';
       const data = await ffmpeg.readFile(outName);
       if (!data.byteLength) throw new Error('输出文件为空');
       const blob = new Blob([data], { type: getMimeType(ext) });
       const url = URL.createObjectURL(blob);
+      appendLog('转换完成，文件可保存。');
       setOutputInfo({ name: namedOutput(filename, inputStem(inputFile.name) + '-converted', ext), size: blob.size, url, ext });
     } catch (error) {
-      setError(`${failureMessage}（${describeError(error)}）。`);
+      const message = `${failureMessage}（${describeError(error)}）。`;
+      setError(message);
+      appendLog(message);
       if (!ffmpeg.loaded) {
         setEngine({ phase: 'failed', message: '转换引擎已停止，请重新加载。' });
       }
@@ -251,8 +254,15 @@ const App = () => {
   const changeSetting = (key, value) => updateOption(setSettings)((previous) => ({ ...previous, [key]: value }));
   const result = outputInfo && { ...outputInfo,
     name: namedOutput(filename, inputStem(inputFile?.name) + '-converted', outputInfo.ext) };
-  const openDialog = (view) => dialog.current.open(view);
-  const runningLabel = progress === null ? stage : `${stage} ${progress}%`;
+  const record = () => dialog.current?.open();
+  const engineLoading = ['downloading', 'initializing'].includes(engine.phase);
+  const failed = Boolean(error) || engine.phase === 'failed';
+  const status = running ? stage : engine.phase === 'failed' ? '引擎加载失败'
+    : error ? '转换失败' : result ? '转换完成' : {
+      downloading: '正在下载引擎…', initializing: '正在初始化引擎…', ready: '引擎就绪',
+    }[engine.phase];
+  const percent = running ? progress : result ? 100
+    : engineLoading && engine.total ? Math.min(100, Math.floor(engine.received / engine.total * 100)) : null;
   const exportAction = engine.phase === 'failed'
     ? h('button', { className: 'primary', type: 'button', onClick: initialize }, '重新加载引擎')
     : result && !running
@@ -263,38 +273,21 @@ const App = () => {
     h('header', { className: 'app-header' },
       h('div', { className: 'brand' },
         h('span', { className: 'brand-mark', 'aria-hidden': 'true' }, '◫'),
-        h('h1', null, 'FFmpeg Studio'), h('small', null, '音视频工作台')),
-      h('div', { className: 'header-actions' },
-        installEvent && h('button', { className: 'quiet install-button', type: 'button', onClick: async () => {
-          try { await installEvent.prompt(); } finally { setInstallEvent(null); }
-        } }, '安装应用'),
-        h('button', { className: 'icon-button', type: 'button', 'aria-label': '关于与安装', title: '关于与安装', onClick: () => openDialog('about') }, '?'))),
+        h('h1', null, 'FFmpeg Studio'), h('small', null, '音视频工作台'))),
     h('input', { ref: picker, type: 'file', multiple: true, hidden: true, disabled: running, onChange: (event) => {
       addFiles(event.currentTarget.files); event.currentTarget.value = '';
     } }),
     h('main', { className: 'panels' },
-      h(SourcePanel, { entries:library.items, activeId:library.active, addFiles, activateFile, forgetFile, chooseFile, running, openDialog, metadata }),
+      h(SourcePanel, { entries:library.items, activeId:library.active, addFiles, activateFile, forgetFile, chooseFile, running, record, metadata }),
       h(EditorPanel, { key:library.active, file: inputFile, result, screenshots, loadingThumbs:loadingThumbs || (!!inputFile && (probingFile === inputFile || (!inputFile.type.startsWith('image/') && checkedFile !== inputFile))), enabled, toggleTool, mode,
         settings, changeSetting, metadata, acceptMetadata, running:running || !active }),
-      h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running:running || !active, error, logs, openDialog, filename,
+      h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running:running || !active, error, filename,
         setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
         mode, changeMode, changeSetting, settings, formats: modes[mode].formats, exportAction,
         advanced:enabled.includes('advanced'),toggleAdvanced:()=>toggleTool('advanced') })),
-    h('footer', { className: 'actionbar' },
-      h('div', { className: 'engine', 'data-phase': engine.phase },
-        h('div', { role: 'status', className: 'status-line' }, h('span', { className: 'status-dot' }),
-          running ? runningLabel : {
-            downloading: engine.total ? `下载引擎 ${Math.min(100, Math.floor(engine.received / engine.total * 100))}%` : '正在下载引擎…',
-            initializing: '正在初始化引擎…', ready: result ? '转换完成' : '引擎就绪', failed: '引擎加载失败',
-          }[engine.phase]),
-        (running || ['downloading', 'initializing'].includes(engine.phase)) && h('progress', {
-          'aria-label': running ? '转换进度' : '引擎加载进度',
-          max: running ? 100 : engine.total || 1,
-          value: running ? progress ?? undefined : engine.total ? engine.received : undefined,
-        }),
-        engine.phase === 'failed' && h('span', { className: 'engine-error', role: 'alert' }, engine.message)),
-      h('span', { className: 'privacy' }, '文件只在本机处理')),
-    h(ParameterDialog, { api:dialog, logs, selectFile:(file)=>addFiles([file]) }));
+    h(LogPanel, { logs, status, percent, failed, busy: running || engineLoading,
+      engineError: engine.phase === 'failed' ? engine.message : null }),
+    h(RecordingDialog, { api:dialog, selectFile:(file)=>addFiles([file]) }));
 };
 
 ready(() => {

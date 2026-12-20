@@ -34,7 +34,7 @@ button:disabled { cursor: default; opacity: .54; }
   grid-template-rows: auto minmax(0,1fr) auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-.app-header, .brand, .header-actions, .stage-actions, .stage-meta, .detail-row {
+.app-header, .brand, .stage-actions, .stage-meta, .detail-row {
   display: flex; align-items: center; min-width: 0;
 }
 .app-header { min-height: 55px; justify-content: space-between; gap: 9px; padding: 0 18px; border-bottom: 1px solid var(--edge); background: var(--canvas); }
@@ -42,7 +42,7 @@ button:disabled { cursor: default; opacity: .54; }
 .brand h1 { font-size: 16px; font-weight: 760; }
 .brand-mark { font: 16px var(--mono); color: var(--accent); }
 .brand small { color: var(--muted); font-size: 11px; }
-.header-actions, .stage-actions { gap: 5px; }
+.stage-actions { gap: 5px; }
 .quiet, .text-button, .primary, .icon-button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 34px;
   border: 1px solid var(--edge); border-radius: 3px; padding: 4px 9px;
@@ -159,18 +159,32 @@ pre { font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere
 .file-name { flex: 1; min-width: 0; }
 .file-name strong, .file-name small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
 .error-note, .engine-error { display: block; color: var(--color-danger,#b42318); font-size: 11px; overflow-wrap: anywhere; }
-.actionbar { min-height: 24px; padding: 0 12px 4px; display: flex; justify-content: space-between; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
-.engine, .status-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.log-panel { display: block; margin: 0 10px 10px; }
+.log-head { min-height: 36px; cursor: pointer; list-style: none; border-bottom: 0; }
+.log-head::-webkit-details-marker { display: none; }
+.log-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.log-title::before { content: "▸"; color: var(--muted); }
+.log-panel[open] .log-title::before { content: "▾"; }
+.log-panel[open] .log-head { border-bottom: 1px solid var(--edge); }
+.log-status, .status-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.log-status { color: var(--muted); font-size: 11px; }
 .status-dot { flex: none; width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
-progress { width: clamp(28px,12vw,140px); height: 4px; accent-color: var(--accent); }
+.log-status[data-failed="true"] .status-dot { background: var(--color-danger,#b42318); }
+.log-status progress { flex-shrink: 1; min-width: 18px; width: clamp(28px,12vw,140px); height: 4px; accent-color: var(--accent); }
+.log-percent { min-width: 4ch; text-align: right; font: 10px var(--mono); }
+.log-body {
+  max-height: min(140px,24dvh); overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; background: var(--wash);
+}
+.log-body > p, .log-body pre { padding: 8px 12px; border: 0; }
+.log-body:focus-visible, .log-head:focus-visible { outline-offset: -2px; }
 
 dialog { width: min(520px,calc(100% - 24px)); max-height: calc(100dvh - 28px); padding: 0; border: 1px solid var(--edge); border-radius: 4px; color: var(--ink); background: var(--surface); }
 dialog::backdrop { background: #171b1f99; }
 .dialog-frame > header { display: flex; justify-content: space-between; align-items: center; padding: 10px 13px; border-bottom: 1px solid var(--edge); }
 .dialog-frame h2 { font-size: 16px; }
 .dialog-body { padding: 14px; }
-.recorder, .about { display: grid; gap: 8px; }
-.about a { color: var(--accent); }
+.recorder { display: grid; gap: 8px; }
 .media-preview { display: block; width: 100%; max-height: 60dvh; object-fit: contain; }
 .recording-clock { font: 700 24px/1.2 var(--mono); color: var(--color-danger,#b42318); }
 
@@ -198,16 +212,14 @@ dialog::backdrop { background: #171b1f99; }
   .timeline-strip { height: 43px; }
   .selection-duration { display: none; }
   .export-action .primary { min-height: 36px; }
-  .actionbar { width: min(100%,620px); margin-inline: auto; }
-}
-@media (max-width: 480px) {
-  .install-button { display: none; }
+  .log-panel { width: min(calc(100% - 14px),606px); margin-inline: auto; }
 }
 @media (min-width: 640px) and (max-width: 900px) and (hover: hover) and (pointer: fine) {
   .panels {
     width: 100%; grid-template-rows: minmax(0,1fr); grid-template-areas: "source editor export";
     grid-template-columns: minmax(191px,21vw) minmax(0,1fr) minmax(172px,23vw);
   }
+  .log-panel { width: auto; margin-inline: 7px; }
   .source-drop { display: grid; }
   .source-list { max-height: none; overflow: visible; }
   .destination { grid-template-columns: minmax(0,1fr); }
