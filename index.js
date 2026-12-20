@@ -281,12 +281,13 @@ const App = () => {
       h(SourcePanel, { entries:library.items, activeId:library.active, addFiles, activateFile, forgetFile, chooseFile, running, record, metadata }),
       h(EditorPanel, { key:library.active, file: inputFile, result, screenshots, loadingThumbs:loadingThumbs || (!!inputFile && (probingFile === inputFile || (!inputFile.type.startsWith('image/') && checkedFile !== inputFile))), enabled, toggleTool, mode,
         settings, changeSetting, metadata, acceptMetadata, running:running || !active }),
-      h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running:running || !active, error, filename,
-        setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
-        mode, changeMode, changeSetting, settings, formats: modes[mode].formats, exportAction,
-        advanced:enabled.includes('advanced'),toggleAdvanced:()=>toggleTool('advanced') })),
-    h(LogPanel, { logs, status, percent, failed, busy: running || engineLoading,
-      engineError: engine.phase === 'failed' ? engine.message : null }),
+      h('div', { className: 'export-column' },
+        h(OutputPanel, { outputExt, setOutputExt: updateOption(setOutputExt), outputInfo: result, running:running || !active, error, filename,
+          setFilename, suggestedName: inputFile ? inputStem(inputFile.name) + '-converted' : 'output',
+          mode, changeMode, changeSetting, settings, formats: modes[mode].formats, exportAction,
+          advanced:enabled.includes('advanced'),toggleAdvanced:()=>toggleTool('advanced') }),
+        h(LogPanel, { logs, status, percent, failed, busy: running || engineLoading,
+          engineError: engine.phase === 'failed' ? engine.message : null }))),
     h(RecordingDialog, { api:dialog, selectFile:(file)=>addFiles([file]) }));
 };
 

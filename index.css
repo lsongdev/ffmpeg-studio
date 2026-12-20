@@ -31,7 +31,7 @@ button:disabled { cursor: default; opacity: .54; }
 
 .workspace {
   min-height: 0; height: 100dvh; display: grid; overflow: hidden;
-  grid-template-rows: auto minmax(0,1fr) auto;
+  grid-template-rows: auto minmax(0,1fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .app-header, .brand, .stage-actions, .stage-meta, .detail-row {
@@ -68,7 +68,12 @@ button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent);
 }
 #panel-process { grid-area: editor; }
 #panel-input { grid-area: source; }
-#panel-output { grid-area: export; }
+.export-column {
+  grid-area: export; display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 10px;
+  container-type: inline-size;
+}
+.export-column > #panel-output { flex: 1 1 auto; }
+.export-column > .log-panel { flex: none; }
 .panel-head {
   min-height: 45px; padding: 7px 12px; border-bottom: 1px solid var(--edge); display: flex;
   align-items: center; justify-content: space-between; gap: 5px;
@@ -159,7 +164,7 @@ pre { font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere
 .file-name { flex: 1; min-width: 0; }
 .file-name strong, .file-name small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
 .error-note, .engine-error { display: block; color: var(--color-danger,#b42318); font-size: 11px; overflow-wrap: anywhere; }
-.log-panel { display: block; margin: 0 10px 10px; }
+.log-panel { display: block; }
 .log-head { min-height: 36px; cursor: pointer; list-style: none; border-bottom: 0; }
 .log-head::-webkit-details-marker { display: none; }
 .log-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -172,6 +177,14 @@ pre { font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere
 .log-status[data-failed="true"] .status-dot { background: var(--color-danger,#b42318); }
 .log-status progress { flex-shrink: 1; min-width: 18px; width: clamp(28px,12vw,140px); height: 4px; accent-color: var(--accent); }
 .log-percent { min-width: 4ch; text-align: right; font: 10px var(--mono); }
+/* The narrow output column keeps the status and title on the first row. */
+@container (max-width: 290px) {
+  .log-head:has(progress) { position: relative; padding-bottom: 6px; }
+  .log-status progress {
+    position: absolute; inset-inline: 8px; bottom: 2px; width: calc(100% - 16px); height: 3px;
+  }
+  .log-status .status-line { min-width: 0; }
+}
 .log-body {
   max-height: min(140px,24dvh); overflow: auto; overscroll-behavior: contain;
   scrollbar-width: thin; background: var(--wash);
@@ -212,14 +225,13 @@ dialog::backdrop { background: #171b1f99; }
   .timeline-strip { height: 43px; }
   .selection-duration { display: none; }
   .export-action .primary { min-height: 36px; }
-  .log-panel { width: min(calc(100% - 14px),606px); margin-inline: auto; }
+  .export-column { gap: 7px; }
 }
 @media (min-width: 640px) and (max-width: 900px) and (hover: hover) and (pointer: fine) {
   .panels {
     width: 100%; grid-template-rows: minmax(0,1fr); grid-template-areas: "source editor export";
     grid-template-columns: minmax(191px,21vw) minmax(0,1fr) minmax(172px,23vw);
   }
-  .log-panel { width: auto; margin-inline: 7px; }
   .source-drop { display: grid; }
   .source-list { max-height: none; overflow: visible; }
   .destination { grid-template-columns: minmax(0,1fr); }
